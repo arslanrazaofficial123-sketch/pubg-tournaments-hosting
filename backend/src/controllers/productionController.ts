@@ -27,6 +27,7 @@ interface TeamDoc {
   id: string;
   tournamentId: string;
   teamName: string;
+  teamTag?: string;
   teamLogo: string;
   logoBytes?: number;
   group?: string;
@@ -115,6 +116,7 @@ function serializeTeam(team: TeamDoc) {
     id: team.id,
     tournamentId: team.tournamentId,
     teamName: team.teamName,
+    teamTag: team.teamTag || "",
     teamLogo: team.teamLogo,
     group: team.group || "",
     players: (team.players || []).map((p) => ({ uid: p.uid, photo: p.photo })),
@@ -171,8 +173,13 @@ type ParsedPlayer = { uid: string; photo: string };
 function validateTeamInput(
   body: Record<string, unknown>,
   existing?: TeamDoc,
-): { error: string } | { teamName: string; teamLogo: string; players: ParsedPlayer[] } {
+): { error: string } | { teamName: string; teamTag: string; teamLogo: string; players: ParsedPlayer[] } {
   const { teamName, teamLogo, players } = body;
+  /* clan tag: kept as typed (case and symbols matter, e.g. "DKx E"), spaces at the ends trimmed */
+  const teamTag = typeof body.teamTag === "string" ? body.teamTag.replace(/\s+/g, " ").trim() : "";
+  if (teamTag.length > 12) {
+    return { error: "Team tag is too long (max 12 characters)" };
+  }
 
   if (!teamName || typeof teamName !== "string" || !teamName.trim()) {
     return { error: "Team name is required" };
@@ -210,7 +217,7 @@ function validateTeamInput(
     }
     parsed.push({ uid, photo: photo as string });
   }
-  return { teamName: teamName.trim(), teamLogo: teamLogo as string, players: parsed };
+  return { teamName: teamName.trim(), teamTag, teamLogo: teamLogo as string, players: parsed };
 }
 
 async function findDuplicateName(tournamentId: string, teamName: string, exceptId?: string) {
@@ -223,7 +230,7 @@ async function findDuplicateName(tournamentId: string, teamName: string, exceptI
 
 /** Uploads any new data-URL images; keeps already-stored images as-is. */
 async function storeTeamMedia(
-  input: { teamName: string; teamLogo: string; players: ParsedPlayer[] },
+  input: { teamName: string; teamTag?: string; teamLogo: string; players: ParsedPlayer[] },
   existing?: TeamDoc,
 ) {
   const suffix = () => crypto.randomBytes(3).toString("hex");
@@ -386,6 +393,7 @@ export const createProductionTeam = asyncHandler(async (req: Request, res: Respo
     id: `pt-${crypto.randomBytes(6).toString("hex")}`,
     tournamentId,
     teamName: input.teamName,
+    teamTag: input.teamTag,
     group: grp.group,
     source: "organizer",
     ...media,
@@ -432,17 +440,26 @@ export const updateProductionTeam = asyncHandler(async (req: Request, res: Respo
     res.status(404).json({ message: "Tournament not found" });
     return;
   }
-  const grp = resolveGroup(tournament, req.body.group);
+  const grp: { group: string } | { error: string } = req.body.group === undefined ? { group: team.group || "" } : resolveGroup(tournament, req.body.group);
   if ("error" in grp) {
     res.status(400).json({ message: grp.error });
     return;
   }
-  if (grp.group === (team.group || "")) {
+  /* the organizer can fix a team's clan tag from the desk */
+  const tagIn = typeof req.body.teamTag === "string" ? req.body.teamTag.replace(/\s+/g, " ").trim() : null;
+  if (tagIn != null && tagIn.length > 12) {
+    res.status(400).json({ message: "Team tag is too long (max 12 characters)" });
+    return;
+  }
+  const set: Record<string, string> = {};
+  if (req.body.group !== undefined && grp.group !== (team.group || "")) set.group = grp.group;
+  if (tagIn != null && tagIn !== (team.teamTag || "")) set.teamTag = tagIn;
+  if (!Object.keys(set).length) {
     res.json(serializeTeam(team));
     return;
   }
-  await ProductionTeamModel.updateOne({ id: team.id }, { $set: { group: grp.group } });
-  res.json({ ...serializeTeam(team), group: grp.group });
+  await ProductionTeamModel.updateOne({ id: team.id }, { $set: set });
+  res.json({ ...serializeTeam(team), ...set });
 });
 
 export const exportProductionRoster = asyncHandler(async (req: Request, res: Response) => {
@@ -614,6 +631,7 @@ function publicTournament(t: TournamentDoc) {
 function publicTeam(team: TeamDoc) {
   return {
     teamName: team.teamName,
+    teamTag: team.teamTag || "",
     teamLogo: team.teamLogo,
     group: team.group || "",
     players: (team.players || []).map((p) => ({ uid: p.uid, photo: p.photo })),
@@ -663,6 +681,7 @@ export const submitPublicTeam = asyncHandler(async (req: Request, res: Response)
     id: `pt-${crypto.randomBytes(6).toString("hex")}`,
     tournamentId: t.id,
     teamName: input.teamName,
+    teamTag: input.teamTag,
     group: grp.group,
     source: "link",
     editTokenHash: hashToken(editToken),
@@ -719,7 +738,7 @@ export const updatePublicTeam = asyncHandler(async (req: Request, res: Response)
   const media = await storeTeamMedia(input, team);
   const updated = (await ProductionTeamModel.findOneAndUpdate(
     { id: team.id },
-    { $set: { teamName: input.teamName, group: grp.group, ...media } },
+    { $set: { teamName: input.teamName, teamTag: input.teamTag, group: grp.group, ...media } },
     { new: true },
   ).lean()) as TeamDoc | null;
   await cleanupReplacedMedia(team, media);

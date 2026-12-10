@@ -191,6 +191,27 @@ export default function ProductionTournamentPage() {
     }
   };
 
+  /** Organizer fixes a team's clan tag (prompted); the card updates right away and rolls back if saving fails. */
+  const changeTag = async (team: ProductionTeam) => {
+    const next = window.prompt(`Team tag for "${team.teamName}"`, team.teamTag || "");
+    if (next == null) return;
+    const tag = next.replace(/\s+/g, " ").trim().slice(0, 12);
+    if (tag === (team.teamTag || "")) return;
+    const before = team.teamTag;
+    setError("");
+    setSavingTeam(team.id);
+    setTeams((prev) => (prev ? prev.map((t) => (t.id === team.id ? { ...t, teamTag: tag } : t)) : prev));
+    try {
+      await updateProductionTeam(team.id, { teamTag: tag });
+      flash(`"${team.teamName}" tag saved`);
+    } catch (err) {
+      setTeams((prev) => (prev ? prev.map((t) => (t.id === team.id ? { ...t, teamTag: before } : t)) : prev));
+      setError(errMsg(err, "Failed to save the tag."));
+    } finally {
+      setSavingTeam("");
+    }
+  };
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (teams ?? []).filter((t) => {
@@ -200,7 +221,7 @@ export default function ProductionTournamentPage() {
       if (filter === "photos" && t.players.length === 0) return false;
       if (filter === "logo" && t.players.length > 0) return false;
       if (!q) return true;
-      return t.teamName.toLowerCase().includes(q) || t.players.some((p) => p.uid.includes(q));
+      return t.teamName.toLowerCase().includes(q) || (t.teamTag || "").toLowerCase().includes(q) || t.players.some((p) => p.uid.includes(q));
     });
   }, [teams, query, filter, groupFilter]);
 
@@ -410,6 +431,17 @@ export default function ProductionTournamentPage() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="truncate text-xl font-semibold text-text-primary">{team.teamName}</h3>
+                      <button
+                        type="button"
+                        disabled={savingTeam === team.id}
+                        onClick={() => changeTag(team)}
+                        title="Team tag (click to change)"
+                        className={`cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold transition-colors disabled:cursor-wait ${
+                          team.teamTag ? "border-accent/40 bg-accent/10 text-accent hover:bg-accent/15" : "border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/15"
+                        }`}
+                      >
+                        {team.teamTag || "NO TAG"}
+                      </button>
                       {(tournament.groups?.length ?? 0) > 0 && (
                         <label className="inline-flex items-center" title="Change this team's group">
                           <span className="sr-only">Group for {team.teamName}</span>

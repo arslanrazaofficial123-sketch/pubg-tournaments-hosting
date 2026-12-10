@@ -13,6 +13,7 @@ export interface ProductionTeam {
   id: string;
   tournamentId: string;
   teamName: string;
+  teamTag?: string;
   teamLogo: string;
   group?: string;
   players: ProductionPlayer[];
@@ -41,6 +42,7 @@ export interface ProductionTournament {
 
 export interface TeamPayload {
   teamName: string;
+  teamTag?: string;
   teamLogo: string;
   players: ProductionPlayer[];
   group?: string;
@@ -189,7 +191,7 @@ export async function listProductionTeams(tournamentId: string): Promise<Product
 
 export async function updateProductionTeam(
   teamId: string,
-  patch: { group: string },
+  patch: { group?: string; teamTag?: string },
 ): Promise<ProductionTeam> {
   return productionFetch<ProductionTeam>(`/production/teams/${encodeURIComponent(teamId)}`, {
     method: "PATCH",
@@ -244,6 +246,7 @@ export interface PublicTournament {
 
 export interface PublicTeam {
   teamName: string;
+  teamTag?: string;
   teamLogo: string;
   group?: string;
   players: ProductionPlayer[];

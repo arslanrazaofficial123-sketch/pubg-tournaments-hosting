@@ -14,6 +14,8 @@ const productionTeamSchema = new Schema(
     id: { type: String, required: true, unique: true },
     tournamentId: { type: String, required: true, index: true },
     teamName: { type: String, required: true },
+    // the team's clan tag (e.g. "DKx E"); flows into the NodeCG roster / Team Slots
+    teamTag: { type: String, default: "" },
     teamLogo: { type: String, required: true },
     logoBytes: { type: Number, default: 0 },
     // "A", "B"... when the tournament has groups, "" otherwise

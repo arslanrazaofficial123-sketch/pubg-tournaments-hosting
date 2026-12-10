@@ -18,7 +18,7 @@ function rowKey(): string {
 }
 
 export interface TeamFormProps {
-  initial?: { teamName: string; teamLogo: string; players: ProductionPlayer[]; group?: string };
+  initial?: { teamName: string; teamTag?: string; teamLogo: string; players: ProductionPlayer[]; group?: string };
   /** Group letters to pick from. Empty/undefined = the tournament has no groups (no picker is shown). */
   groups?: string[];
   maxPlayers?: number;
@@ -39,6 +39,7 @@ export function TeamForm({
   onSubmit,
 }: TeamFormProps) {
   const [teamName, setTeamName] = useState(initial?.teamName ?? "");
+  const [teamTag, setTeamTag] = useState(initial?.teamTag ?? "");
   const [group, setGroup] = useState(initial?.group && groups.includes(initial.group) ? initial.group : "");
   const [logo, setLogo] = useState(initial?.teamLogo ?? "");
   const [logoLabel, setLogoLabel] = useState(initial?.teamLogo ? "Current logo" : "");
@@ -107,6 +108,7 @@ export function TeamForm({
     setError("");
     if (!logo) return setError("Team logo is required.");
     if (!teamName.trim()) return setError("Team name is required.");
+    if (!teamTag.trim()) return setError("Team tag is required (your clan tag, e.g. DKx).");
     if (groups.length > 1 && !group) return setError("Choose which group your team is in.");
     const uids = new Set<string>();
     for (const p of players) {
@@ -139,12 +141,14 @@ export function TeamForm({
     try {
       const reset = await onSubmit({
         teamName: teamName.trim(),
+        teamTag: teamTag.trim(),
         teamLogo: sendLogo,
         players: sendPlayers,
         ...(groups.length > 1 ? { group } : {}),
       });
       if (reset) {
         setTeamName("");
+        setTeamTag("");
         setLogo("");
         setLogoLabel("");
         setPlayers([]);
@@ -203,6 +207,18 @@ export function TeamForm({
               disabled={locked}
               onChange={(e) => setTeamName(e.target.value)}
               placeholder="e.g. Falcon Esports"
+              className={inputCls}
+            />
+            <label className="block text-sm font-medium text-text-primary/80">
+              Team tag <span className="text-accent">*</span>
+            </label>
+            <input
+              type="text"
+              value={teamTag}
+              maxLength={12}
+              disabled={locked}
+              onChange={(e) => setTeamTag(e.target.value)}
+              placeholder="e.g. FLC — your clan tag, exactly as in game"
               className={inputCls}
             />
             {groups.length > 1 && (
