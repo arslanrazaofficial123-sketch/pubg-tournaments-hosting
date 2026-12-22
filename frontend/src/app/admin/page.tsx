@@ -1194,7 +1194,7 @@ export default function AdminDashboard() {
     <div className="flex flex-col lg:flex-row h-dvh bg-bg-primary text-text-primary overflow-hidden admin-shell">
       {/* Sidebar */}
       <aside
-        className={`admin-sidebar border-r border-border flex-col justify-between shrink-0 transition-all duration-300 hidden lg:flex ${isSidebarCollapsed ? "w-20" : "w-64"
+        className={`admin-sidebar border-r border-border flex-col justify-between shrink-0 transition-all duration-300 hidden lg:flex h-full overflow-y-auto overflow-x-hidden modal-scrollbar ${isSidebarCollapsed ? "w-20" : "w-64"
           }`}
       >
         <div className="flex flex-col">
@@ -1219,12 +1219,12 @@ export default function AdminDashboard() {
           </div>
 
           {/* Navigation Links */}
-          <nav className="p-4 space-y-1.5">
+          <nav className="p-4 space-y-1">
             {navItems.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as ActiveTab)}
-                className={`admin-nav-item w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition-all duration-200 cursor-pointer ${isSidebarCollapsed ? "justify-center" : ""
+                className={`admin-nav-item w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 cursor-pointer ${isSidebarCollapsed ? "justify-center" : ""
                   } ${activeTab === tab.id
                     ? "admin-nav-item-active"
                     : "text-text-primary/70 hover:text-text-primary"
