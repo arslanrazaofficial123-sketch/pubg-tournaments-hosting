@@ -1,3 +1,4 @@
+import { canSendMail } from "./utils/adminEmails.js";
 import { createApp } from "./app.js";
 import { connectDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
@@ -16,7 +17,7 @@ function canSendAlert(): boolean {
 }
 
 function reportUnhandled(source: string, error: unknown) {
-  if (!env.smtpUser || !env.alertEmail || !canSendAlert()) return;
+  if (!canSendMail() || !canSendAlert()) return;
   const message = error instanceof Error ? error.message : String(error);
   const stack = error instanceof Error ? error.stack : undefined;
   console.error(`[${source}]`, error);
@@ -39,7 +40,16 @@ process.on("uncaughtException", (error) => {
   reportUnhandled("Backend / Uncaught Exception", error);
 });
 
+/** Tells (in the log, never the secret itself) which security settings are missing on this server. */
+function warnAboutDefaults() {
+  const warn = (msg: string) => console.warn(`[security] ${msg}`);
+  if (!process.env.JWT_SECRET) warn("JWT_SECRET is not set: the built-in login-token key is used. Set a long random JWT_SECRET.");
+  if (!process.env.PRODUCTION_PASSWORD) warn("PRODUCTION_PASSWORD is not set: the production desk uses its built-in password. Set PRODUCTION_USERNAME / PRODUCTION_PASSWORD.");
+  if (!process.env.ADMIN_PASSWORD) warn("ADMIN_PASSWORD is not set: admin login only works if a password was saved from the panel earlier.");
+}
+
 async function bootstrap() {
+  warnAboutDefaults();
   try {
     await connectDatabase();
     const indexes = await UserModel.collection.indexes();

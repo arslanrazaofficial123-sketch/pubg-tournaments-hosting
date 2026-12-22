@@ -13,6 +13,7 @@ import { ApiError, lookupPlayerByUid, registerAccount } from "@/services/api";
 import type { SignUpFormData } from "@/types/auth";
 import { AuthFormLayout } from "./AuthFormLayout";
 
+import { POST_LOGIN_PATH } from "@/lib/site";
 const INITIAL_FORM: SignUpFormData = {
   uid: "",
   inGameName: "",
@@ -42,7 +43,7 @@ export function SignUpForm({ onSuccess, onToggleView, isModal = false }: SignUpF
 
   useEffect(() => {
     if (!onSuccess && checkLoggedIn()) {
-      router.replace("/dashboard");
+      router.replace(POST_LOGIN_PATH);
     }
   }, [router, onSuccess]);
 
@@ -108,7 +109,7 @@ export function SignUpForm({ onSuccess, onToggleView, isModal = false }: SignUpF
 
       setSession(user);
       onSuccess?.();
-      router.push("/dashboard");
+      router.push(POST_LOGIN_PATH);
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         const msg = error.message.toLowerCase();

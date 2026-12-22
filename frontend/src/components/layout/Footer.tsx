@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Mail, MessageCircle } from "lucide-react";
 
+import { SUPPORT_WHATSAPP_LINK } from "@/lib/site";
 const FOOTER_LINKS = [
   { label: "Tournaments", href: "/" },
   { label: "Player Reviews", href: "/reviews" },
@@ -40,7 +41,7 @@ export function Footer() {
             </p>
             <div className="mt-5 flex items-center gap-3">
               <a
-                href="https://wa.me/923269546755"
+                href={SUPPORT_WHATSAPP_LINK}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Contact us on WhatsApp"
@@ -94,7 +95,7 @@ export function Footer() {
                   WhatsApp
                 </span>
                 <a
-                  href="https://wa.me/923269546755"
+                  href={SUPPORT_WHATSAPP_LINK}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="font-bold text-text-primary/80 transition-colors hover:text-accent"

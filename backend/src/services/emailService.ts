@@ -1,15 +1,18 @@
-import nodemailer from "nodemailer";
-import { env } from "../config/env.js";
+import { sendEmail } from "../utils/email.js";
+import { getAlertRecipients } from "../utils/adminEmails.js";
+import type { AlertType } from "../models/AlertRecipient.js";
 
-const transporter = nodemailer.createTransport({
-  host: env.smtpHost,
-  port: env.smtpPort,
-  secure: env.smtpPort === 465,
-  auth: {
-    user: env.smtpUser,
-    pass: env.smtpPass,
-  },
-});
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** Plain-text alert to every admin / co-admin inbox (Resend first, Gmail SMTP as fallback). */
+async function sendAdminText(type: AlertType, subject: string, text: string): Promise<void> {
+  const to = await getAlertRecipients(type);
+  if (to.length === 0) throw new Error("No admin email configured (set ALERT_EMAIL / ADMIN_EMAILS)");
+  const ok = await sendEmail(to, subject, `<pre style="font-family:inherit;white-space:pre-wrap">${escapeHtml(text)}</pre>`);
+  if (!ok) throw new Error("Email could not be sent through Resend or SMTP");
+}
 
 export interface ContactMessageInput {
   name: string;
@@ -33,12 +36,7 @@ export async function sendContactAlert(data: ContactMessageInput): Promise<void>
     "Reply to the visitor using the contact details above.",
   ].join("\n");
 
-  await transporter.sendMail({
-    from: `"EPIX Esports" <${env.smtpUser}>`,
-    to: env.alertEmail,
-    subject,
-    text: body,
-  });
+  await sendAdminText("contact", subject, body);
 }
 
 export interface ErrorAlertInput {
@@ -104,10 +102,5 @@ export async function sendErrorAlert(data: ErrorAlertInput): Promise<void> {
     "No action needed unless this keeps happening.",
   ].join("\n");
 
-  await transporter.sendMail({
-    from: `"EPIX Esports Alerts" <${env.smtpUser}>`,
-    to: env.alertEmail,
-    subject,
-    text: body,
-  });
+  await sendAdminText("error", subject, body);
 }

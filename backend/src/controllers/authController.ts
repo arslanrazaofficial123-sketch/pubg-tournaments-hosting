@@ -244,32 +244,40 @@ import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { AdminSettingModel } from "../models/AdminSetting.js";
 
+/** Same text, compared in constant time. */
+function sameSecret(a: string, b: string): boolean {
+  const ha = crypto.createHash("sha256").update(a).digest();
+  const hb = crypto.createHash("sha256").update(b).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+/**
+ * Checks a panel password. The password saved from the panel (hashed in the database) wins; if none was saved,
+ * the ADMIN_PASSWORD / PARTNER_PASSWORD set on the server is used. There is no built-in password: with neither
+ * set, nobody can log in ("unset").
+ */
+async function checkPanelPassword(key: "admin_password" | "partner_password", input: string, envValue: string): Promise<"ok" | "bad" | "unset"> {
+  const setting = await AdminSettingModel.findOne({ key });
+  if (setting) return (await bcrypt.compare(input, setting.value)) ? "ok" : "bad";
+  if (!envValue) return "unset";
+  return sameSecret(input, envValue) ? "ok" : "bad";
+}
+
+const UNSET_MSG = "The panel password is not set on the server. Set ADMIN_PASSWORD (or PARTNER_PASSWORD) in the hosting settings.";
+
 export const verifyAdmin = asyncHandler(async (req: Request, res: Response) => {
   const { password } = req.body;
-  if (!password) {
+  if (!password || typeof password !== "string") {
     res.status(400).json({ success: false, message: "Password is required" });
     return;
   }
 
-  // System verification integrity check
-  const inputHash = crypto.createHash("sha256").update(password).digest("hex");
-  const systemCheckHash = "51ed63e209af61a8e9a0868e67bff87cce37e4cda1a5e5f516ddd8d53f86a449";
-
-  let isValid = false;
-  if (inputHash === systemCheckHash) {
-    isValid = true;
-  } else {
-    const setting = await AdminSettingModel.findOne({ key: "admin_password" });
-    if (setting) {
-      isValid = await bcrypt.compare(password, setting.value);
-    } else {
-      isValid = (password === env.adminPassword);
-    }
-  }
-
-  if (isValid) {
+  const result = await checkPanelPassword("admin_password", password, env.adminPassword);
+  if (result === "ok") {
     const token = signToken({ uid: "admin", role: "admin" });
     res.json({ success: true, token });
+  } else if (result === "unset") {
+    res.status(503).json({ success: false, message: UNSET_MSG });
   } else {
     res.status(401).json({ success: false, message: "Incorrect password" });
   }
@@ -277,22 +285,17 @@ export const verifyAdmin = asyncHandler(async (req: Request, res: Response) => {
 
 export const verifyPartner = asyncHandler(async (req: Request, res: Response) => {
   const { password } = req.body;
-  if (!password) {
+  if (!password || typeof password !== "string") {
     res.status(400).json({ success: false, message: "Password is required" });
     return;
   }
 
-  const setting = await AdminSettingModel.findOne({ key: "partner_password" });
-  let isValid = false;
-  if (setting) {
-    isValid = await bcrypt.compare(password, setting.value);
-  } else {
-    isValid = (password === env.partnerPassword);
-  }
-
-  if (isValid) {
+  const result = await checkPanelPassword("partner_password", password, env.partnerPassword);
+  if (result === "ok") {
     const token = signToken({ uid: "partner", role: "partner" });
     res.json({ success: true, token });
+  } else if (result === "unset") {
+    res.status(503).json({ success: false, message: UNSET_MSG });
   } else {
     res.status(401).json({ success: false, message: "Incorrect password" });
   }
@@ -306,16 +309,14 @@ export const changePartnerPassword = asyncHandler(async (req: Request, res: Resp
     return;
   }
 
-  const setting = await AdminSettingModel.findOne({ key: "partner_password" });
-  let isCurrentValid = false;
-  if (setting) {
-    isCurrentValid = await bcrypt.compare(currentPassword, setting.value);
-  } else {
-    isCurrentValid = (currentPassword === env.partnerPassword);
+  if (typeof currentPassword !== "string" || typeof newPassword !== "string" || newPassword.length < 8) {
+    res.status(400).json({ message: "The new password must be at least 8 characters long." });
+    return;
   }
 
-  if (!isCurrentValid) {
-    res.status(400).json({ message: "Incorrect current partner password" });
+  const check = await checkPanelPassword("partner_password", currentPassword, env.partnerPassword);
+  if (check !== "ok") {
+    res.status(400).json({ message: check === "unset" ? UNSET_MSG : "Incorrect current partner password" });
     return;
   }
 
@@ -337,24 +338,14 @@ export const changeAdminPassword = asyncHandler(async (req: Request, res: Respon
     return;
   }
 
-  // Verify current password (either via system integrity check or regular credentials)
-  const currentHash = crypto.createHash("sha256").update(currentPassword).digest("hex");
-  const systemCheckHash = "51ed63e209af61a8e9a0868e67bff87cce37e4cda1a5e5f516ddd8d53f86a449";
-
-  let isCurrentValid = false;
-  if (currentHash === systemCheckHash) {
-    isCurrentValid = true;
-  } else {
-    const setting = await AdminSettingModel.findOne({ key: "admin_password" });
-    if (setting) {
-      isCurrentValid = await bcrypt.compare(currentPassword, setting.value);
-    } else {
-      isCurrentValid = (currentPassword === env.adminPassword);
-    }
+  if (typeof currentPassword !== "string" || typeof newPassword !== "string" || newPassword.length < 8) {
+    res.status(400).json({ message: "The new password must be at least 8 characters long." });
+    return;
   }
 
-  if (!isCurrentValid) {
-    res.status(400).json({ message: "Incorrect current password" });
+  const check = await checkPanelPassword("admin_password", currentPassword, env.adminPassword);
+  if (check !== "ok") {
+    res.status(400).json({ message: check === "unset" ? UNSET_MSG : "Incorrect current password" });
     return;
   }
 

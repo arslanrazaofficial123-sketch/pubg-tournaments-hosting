@@ -26,14 +26,20 @@ export interface MatchCredentialsPayload {
 }
 
 export function buildMatchCredentialsMessage(teamName: string, data: Omit<MatchCredentialsPayload, "teamName" | "whatsappNumber">): string {
-  const dateFormatted = new Date(`${data.matchDate}T${data.matchTime || "20:00"}`).toLocaleString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Asia/Karachi",
-  });
+  /* match times are entered in Pakistan time, so read them as +05:00 whatever time zone the server runs in
+     (on a UTC host the old code showed every match 5 hours late) */
+  const hhmm = /^\d{1,2}:\d{2}$/.test(String(data.matchTime || "")) ? String(data.matchTime).padStart(5, "0") : "20:00";
+  const when = new Date(`${data.matchDate}T${hhmm}:00+05:00`);
+  const dateFormatted = Number.isNaN(when.getTime())
+    ? `${data.matchDate} ${data.matchTime || ""}`.trim()
+    : when.toLocaleString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Asia/Karachi",
+      });
 
   const slotLine = data.slotNumber != null ? `🔹 *Slot:* #${data.slotNumber} (${data.group || ""})\n` : "";
   const groupLine = data.slotNumber == null && data.group ? `🔹 *Group:* ${data.group}\n` : "";

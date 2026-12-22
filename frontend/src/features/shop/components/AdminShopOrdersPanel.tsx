@@ -45,7 +45,7 @@ export function AdminShopOrdersPanel() {
     setLoading(true);
     try {
       const data = await getAllShopOrders(filter === "all" ? undefined : filter);
-      setOrders(data.orders);
+      setOrders(Array.isArray(data?.orders) ? data.orders : []);
     } catch (err) {
       console.error("Failed to load orders:", err);
     } finally {

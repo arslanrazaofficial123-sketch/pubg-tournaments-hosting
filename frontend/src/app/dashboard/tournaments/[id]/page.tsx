@@ -5,7 +5,8 @@ import { useRouter, useParams } from "next/navigation";
 import { PageShell } from "@/components/layout/PageShell";
 import { getSessionUser, isLoggedIn as checkLoggedIn } from "@/lib/auth";
 import { getTournamentById, fetchAllRegistrations, type Registration } from "@/services/api/tournaments";
-import { RevealGate } from "@/components/RevealGate";
+import { RoomCredentials } from "@/components/RoomCredentials";
+import { TeamDropPanel } from "@/components/TeamDropPanel";
 import { fetchMatches, type Match } from "@/services/api/matches";
 import type { Tournament } from "@/types/tournament";
 import { cn } from "@/lib/utils";
@@ -45,13 +46,13 @@ interface DetailedRegistration extends Registration {
   numDays: number;
 }
 
-function MatchCountdown({ targetDate }: { targetDate: Date }) {
+function MatchCountdown({ targetDate }: { targetDate: Date | string }) {
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
 
   useEffect(() => {
     const updateCountdown = () => {
       const now = new Date().getTime();
-      const distance = targetDate.getTime() - now;
+      const distance = new Date(targetDate).getTime() - now;
 
       if (distance < 0) {
         setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0 });
@@ -304,7 +305,7 @@ export default function TournamentTeamPage() {
 
             {/* Tab navigation */}
             <div className="border-b border-border/40 px-2">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 sm:gap-2 overflow-x-auto [scrollbar-width:none] [&>button]:shrink-0">
                 <button
                   onClick={() => setActiveTab("overview")}
                   className={cn(
@@ -372,6 +373,16 @@ export default function TournamentTeamPage() {
                     : "hidden opacity-0 translate-y-4"
                 )}
               >
+                {/* Where the team lands on each map */}
+                {registration.teamName && registration.status !== "rejected" && (
+                  <TeamDropPanel
+                    registrationId={registration.id}
+                    tournamentId={registration.tournamentId}
+                    teamName={registration.teamName}
+                    teamLogo={registration.teamLogo}
+                  />
+                )}
+
                 {/* Registration Details Card */}
                 <div className="rounded-xl border border-border bg-bg-secondary overflow-hidden shadow-lg">
                   <div className="p-5 border-b border-border bg-white/[0.01]">
@@ -567,37 +578,10 @@ export default function TournamentTeamPage() {
                                 <span className="block text-[9px] uppercase font-bold text-text-primary/30 tracking-widest">Time</span>
                                 <span className="font-semibold text-text-primary">{match.time}</span>
                               </div>
-                              {(() => {
-                                const canShow = match.revealAt ? !match.locked : canShowRoomDetails(match.date, match.time);
-                                if (match.revealAt && match.locked) return <RevealGate revealAt={match.revealAt} tournamentId={match.tournamentId} matchId={match.id} />;
-                                if (canShow) {
-                                  return (
-                                    <>
-                                      {match.roomId && (
-                                        <div>
-                                          <span className="block text-[9px] uppercase font-bold text-text-primary/30 tracking-widest">Room ID</span>
-                                          <span className="font-mono font-bold text-emerald-400">{match.roomId}</span>
-                                        </div>
-                                      )}
-                                      {match.roomPassword && (
-                                        <div>
-                                          <span className="block text-[9px] uppercase font-bold text-text-primary/30 tracking-widest">Room Password</span>
-                                          <span className="font-mono font-bold text-emerald-400">{match.roomPassword}</span>
-                                        </div>
-                                      )}
-                                    </>
-                                  );
-                                } else {
-                                  return (
-                                    <div className="col-span-2 mt-1">
-                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-yellow-500/10 border border-yellow-500/20 text-[9px] font-bold text-yellow-400 uppercase tracking-wider">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-                                        Room info 15m before start
-                                      </span>
-                                    </div>
-                                  );
-                                }
-                              })()}
+                              <RoomCredentials
+                                match={match}
+                                canShow={match.revealAt ? !match.locked : canShowRoomDetails(match.date, match.time) || !!match.credentialsSentAt}
+                              />
                             </div>
                           </div>
                         ))}

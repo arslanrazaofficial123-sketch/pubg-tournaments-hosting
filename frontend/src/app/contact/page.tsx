@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ContentPage } from "@/components/layout/ContentPage";
 import { apiClient } from "@/services/api/client";
+import { SUPPORT_WHATSAPP_DISPLAY, SUPPORT_WHATSAPP_LINK, SECOND_WHATSAPP_DISPLAY, SECOND_WHATSAPP_DIGITS } from "@/lib/site";
 import {
   MessageCircle,
   Mail,
@@ -15,15 +16,21 @@ import {
   Loader2,
 } from "lucide-react";
 
-const WHATSAPP_NUMBER = "923269546755";
 
 const CHANNELS = [
   {
     icon: MessageCircle,
     label: "WhatsApp (fastest)",
-    value: "+92 326 9546755",
-    href: `https://wa.me/${WHATSAPP_NUMBER}`,
+    value: SUPPORT_WHATSAPP_DISPLAY,
+    href: SUPPORT_WHATSAPP_LINK,
     note: "Instant replies during match hours",
+  },
+  {
+    icon: MessageCircle,
+    label: "WhatsApp (second line)",
+    value: SECOND_WHATSAPP_DISPLAY,
+    href: `https://wa.me/${SECOND_WHATSAPP_DIGITS}`,
+    note: "If the first line is busy",
   },
   {
     icon: Mail,

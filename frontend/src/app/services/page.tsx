@@ -17,7 +17,8 @@ import {
 import { PageShell } from "@/components/layout/PageShell";
 import { fetchShowcase, type ShowcaseItem } from "@/services/api/showcase";
 
-const WHATSAPP = "https://wa.me/923269546755";
+import { SUPPORT_WHATSAPP_LINK } from "@/lib/site";
+const WHATSAPP = SUPPORT_WHATSAPP_LINK;
 
 const CHIP =
   "inline-flex items-center gap-2 rounded-full border border-[#2a3b6e] bg-[#4d7cff]/10 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-[#a9c0ff]";

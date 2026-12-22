@@ -1,4 +1,7 @@
 import { env } from "../config/env.js";
+import { getAlertRecipients } from "./adminEmails.js";
+import nodemailer from "nodemailer";
+import { SUPPORT_EMAIL, SUPPORT_WHATSAPP_DIGITS, SUPPORT_WHATSAPP_DISPLAY } from "../config/site.js";
 
 const RESEND_API_URL = "https://api.resend.com/emails";
 
@@ -16,35 +19,54 @@ interface OrderEmailData {
   createdAt: Date;
 }
 
-async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
-  if (!env.resendApiKey) {
-    console.error("RESEND_API_KEY not configured");
-    return false;
-  }
-  try {
-    const res = await fetch(RESEND_API_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.resendApiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: "Epix Esports <noreply@epixesports.com>",
-        to,
-        subject,
-        html,
-      }),
+let smtp: nodemailer.Transporter | null = null;
+function getSmtp() {
+  if (!env.smtpUser || !env.smtpPass) return null;
+  if (!smtp) {
+    smtp = nodemailer.createTransport({
+      host: env.smtpHost,
+      port: env.smtpPort,
+      secure: env.smtpPort === 465,
+      auth: { user: env.smtpUser, pass: env.smtpPass },
     });
-    if (!res.ok) {
-      const body = await res.text();
-      console.error("Resend API error:", res.status, body);
-      return false;
-    }
-    return true;
-  } catch (err) {
-    console.error("Failed to send email via Resend:", err);
-    return false;
   }
+  return smtp;
+}
+
+/**
+ * Sends one email to one or many people. Tries Resend first, and if that is missing or rejects the
+ * mail (e.g. the domain is not verified) it falls back to Gmail SMTP, so a mail is not lost.
+ */
+export async function sendEmail(to: string | string[], subject: string, html: string): Promise<boolean> {
+  const list = (Array.isArray(to) ? to : [to]).map((e) => e.trim()).filter(Boolean);
+  if (list.length === 0) return false;
+
+  if (env.resendApiKey) {
+    try {
+      const res = await fetch(RESEND_API_URL, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.resendApiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ from: "Epix Esports <noreply@epixesports.com>", to: list, subject, html }),
+      });
+      if (res.ok) return true;
+      console.error("Resend API error:", res.status, await res.text());
+    } catch (err) {
+      console.error("Failed to send email via Resend:", err);
+    }
+  }
+
+  const transport = getSmtp();
+  if (transport) {
+    try {
+      await transport.sendMail({ from: `"Epix Esports" <${env.smtpUser}>`, to: list.join(","), subject, html });
+      return true;
+    } catch (err) {
+      console.error("Failed to send email via SMTP:", err);
+    }
+  }
+
+  if (!env.resendApiKey && !transport) console.error("No email channel configured (set RESEND_API_KEY or SMTP_USER/SMTP_PASS)");
+  return false;
 }
 
 function toEmailString(email: string | null | undefined): string | undefined {
@@ -97,8 +119,8 @@ export async function sendOrderConfirmationEmail(to: string | null | undefined, 
         </p>
 
         <p style="color: #6b7280; font-size: 14px;">
-          If you have any questions, contact us at <a href="mailto:${env.alertEmail}" style="color: #7c3aed;">${env.alertEmail}</a> 
-          or WhatsApp <a href="https://wa.me/923155782629" style="color: #7c3aed;">+92 315 578 2629</a>.
+          If you have any questions, contact us at <a href="mailto:${SUPPORT_EMAIL}" style="color: #7c3aed;">${SUPPORT_EMAIL}</a> 
+          or WhatsApp <a href="https://wa.me/${SUPPORT_WHATSAPP_DIGITS}" style="color: #7c3aed;">${SUPPORT_WHATSAPP_DISPLAY}</a>.
         </p>
 
         <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
@@ -114,8 +136,8 @@ export async function sendOrderConfirmationEmail(to: string | null | undefined, 
 }
 
 export async function sendAdminOrderNotificationEmail(order: OrderEmailData): Promise<boolean> {
-  const adminEmail = env.alertEmail;
-  if (!adminEmail) return false;
+  const adminEmail = await getAlertRecipients("order");
+  if (adminEmail.length === 0) return false;
 
   const methodLabel = order.paymentMethod === "wallet" ? "Wallet Balance" : "Manual (JazzCash/EasyPaisa/Bank)";
 
@@ -170,7 +192,7 @@ export async function sendRegistrationNotificationEmail(data: {
   transactionId?: string;
   registrationFee: string;
 }): Promise<boolean> {
-  const recipients = ["arslanrazaofficial123@gmail.com", "Saadbhatti11111@gmail.com"];
+  const recipients = await getAlertRecipients("registration");
 
   const teamLogoHtml = data.teamLogo
     ? `<img src="${data.teamLogo}" alt="Team Logo" style="width:60px;height:60px;border-radius:8px;object-fit:cover;border:1px solid #e5e7eb;" />`
@@ -229,12 +251,7 @@ export async function sendRegistrationNotificationEmail(data: {
     </html>
   `;
 
-  let allSent = true;
-  for (const recipient of recipients) {
-    const sent = await sendEmail(recipient, `New Registration: ${data.teamName || "Solo"} - ${data.tournamentTitle}`, html);
-    if (!sent) allSent = false;
-  }
-  return allSent;
+  return sendEmail(recipients, `New Registration: ${data.teamName || "Solo"} - ${data.tournamentTitle}`, html);
 }
 
 export interface TournamentNotificationData {

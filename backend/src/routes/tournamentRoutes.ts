@@ -15,6 +15,7 @@ import {
   promoteRegs,
   notifyTournament,
 } from "../controllers/tournamentController.js";
+import { getTournamentDrops, updateRegistrationDrops } from "../controllers/registrationDropsController.js";
 import { requireAuth, requireAdmin, requireStaff } from "../middleware/auth.js";
 
 const router = Router();
@@ -26,7 +27,9 @@ router.post("/registrations/promote", requireStaff, promoteRegs);
 router.put("/registrations/:id/status", requireStaff, updateRegStatus);
 router.put("/registrations/:id/stats", requireStaff, updateRegStats);
 router.put("/registrations/:id/slot", requireStaff, updateRegSlot);
+router.put("/registrations/:id/drops", requireAuth, updateRegistrationDrops);
 router.delete("/registrations/:id", requireStaff, deleteRegistration);
+router.get("/:id/drops", requireAuth, getTournamentDrops);
 router.get("/:id", getTournamentById);
 router.post("/", requireAdmin, createTournament);
 router.delete("/:id", requireAdmin, deleteTournament);

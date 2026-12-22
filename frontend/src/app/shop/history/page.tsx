@@ -88,7 +88,7 @@ export default function OrderHistoryPage() {
     async function loadOrders() {
       try {
         const { orders } = await getMyShopOrders();
-        setOrders(orders);
+        setOrders(Array.isArray(orders) ? orders : []);
       } catch (err) {
         console.error("Failed to load orders:", err);
       } finally {

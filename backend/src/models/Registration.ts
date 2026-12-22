@@ -35,6 +35,8 @@ const registrationSchema = new Schema(
     slotNumber: { type: Number, default: null },
     // tournament stage this team is currently in (1 = first stage); admin moves qualified teams up
     stage: { type: Number, default: 1 },
+    // where the team says it will land, per map: { Erangel: {x, y}, ... } (0..1 of the map picture)
+    drops: { type: Schema.Types.Mixed, default: {} },
   },
   { timestamps: true },
 );

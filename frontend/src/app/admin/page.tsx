@@ -17,10 +17,13 @@ import type { UserProfile } from "@/types/auth";
 import { Button, Modal, useAlert } from "@/components/ui";
 import { ApiError } from "@/services/api/client";
 import { cn } from "@/lib/utils";
-import { Trophy, Users, FileText, LayoutGrid, Calendar, BarChart3, Settings, MessageSquare, LayoutDashboard, Star, Wallet, Database, ShoppingBag, Trash2 } from "lucide-react";
+import { BellRing, Layers, Medal, Trophy, Users, FileText, LayoutGrid, Calendar, BarChart3, Settings, MessageSquare, LayoutDashboard, Star, Wallet, Database, ShoppingBag, Trash2 } from "lucide-react";
+import { StageManager } from "@/features/stages/StageManager";
+import { AlertSettings } from "@/features/alerts/AlertSettings";
+import { OverallRankings } from "@/features/stages/OverallRankings";
 import { AdminShopOrdersPanel } from "@/features/shop/components/AdminShopOrdersPanel";
 
-type ActiveTab = "overview" | "tournaments" | "users" | "registrations" | "groups" | "matches" | "settings" | "leaderboards" | "reviews" | "wallet" | "shop-orders" | "deletion-requests" | "showcase";
+type ActiveTab = "overview" | "tournaments" | "users" | "registrations" | "groups" | "matches" | "settings" | "leaderboards" | "reviews" | "wallet" | "shop-orders" | "deletion-requests" | "showcase" | "stages" | "rankings" | "alerts";
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return "0 B";
@@ -1071,6 +1074,18 @@ export default function AdminDashboard() {
       partnerAccess: false,
     },
     {
+      id: "stages",
+      label: "Stages",
+      icon: <Layers className="w-5 h-5 shrink-0" />,
+      partnerAccess: false,
+    },
+    {
+      id: "rankings",
+      label: "Overall Rankings",
+      icon: <Medal className="w-5 h-5 shrink-0" />,
+      partnerAccess: false,
+    },
+    {
       id: "leaderboards",
       label: "Leaderboards",
       icon: <BarChart3 className="w-5 h-5 shrink-0" />,
@@ -1092,6 +1107,12 @@ export default function AdminDashboard() {
       id: "deletion-requests",
       label: "Deletion Requests",
       icon: <Trash2 className="w-5 h-5 shrink-0" />,
+      partnerAccess: false,
+    },
+    {
+      id: "alerts",
+      label: "Alert Emails",
+      icon: <BellRing className="w-5 h-5 shrink-0" />,
       partnerAccess: false,
     },
     {
@@ -2287,6 +2308,17 @@ export default function AdminDashboard() {
                 </div>
               )}
             </div>
+          ) : activeTab === "stages" ? (
+            <StageManager
+              tournaments={tournaments}
+              registrations={registrations}
+              onChanged={async () => { setRegistrations(await fetchAllRegistrations()); }}
+              notify={showAlert}
+            />
+          ) : activeTab === "alerts" ? (
+            <AlertSettings notify={showAlert} />
+          ) : activeTab === "rankings" ? (
+            <OverallRankings tournaments={tournaments} registrations={registrations} />
           ) : activeTab === "leaderboards" ? (
             <div className="space-y-8 max-w-7xl mx-auto animate-fade-in-up">
               {/* Sub-navigation tabs for Ongoing Tournaments */}

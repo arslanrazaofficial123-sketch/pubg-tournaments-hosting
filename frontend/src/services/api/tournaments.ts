@@ -212,3 +212,26 @@ export async function promoteRegistrations(ids: string[], stage: number, group?:
     body: JSON.stringify({ ids, stage, group }),
   });
 }
+
+/* ---------- drop locations of registered teams ---------- */
+
+export interface RegisteredTeamDrops {
+  id: string;
+  teamName: string;
+  teamLogo: string;
+  group: string;
+  drops: Partial<Record<"Erangel" | "Miramar" | "Rondo", { x: number; y: number }>>;
+}
+
+/** Every approved team of the tournament that already marked a spot (needs a login that is registered there). */
+export async function fetchTournamentDrops(tournamentId: string): Promise<RegisteredTeamDrops[]> {
+  const raw = await apiClient<RegisteredTeamDrops[]>(`/tournaments/${encodeURIComponent(tournamentId)}/drops`);
+  return Array.isArray(raw) ? raw : [];
+}
+
+export async function saveRegistrationDrops(registrationId: string, drops: RegisteredTeamDrops["drops"]): Promise<void> {
+  await apiClient(`/tournaments/registrations/${encodeURIComponent(registrationId)}/drops`, {
+    method: "PUT",
+    body: JSON.stringify({ drops }),
+  });
+}

@@ -1,3 +1,4 @@
+import { canSendMail } from "../utils/adminEmails.js";
 import type { Request, Response } from "express";
 import { asyncHandler } from "../middleware/asyncHandler.js";
 import { sendErrorAlert } from "../services/emailService.js";
@@ -9,7 +10,7 @@ const ALERT_COOLDOWN_MS = 30_000;
 export const reportFrontendError = asyncHandler(async (req: Request, res: Response) => {
   const { message, stack, url, source } = req.body;
 
-  if (!env.smtpUser || !env.alertEmail) {
+  if (!canSendMail()) {
     res.status(200).json({ success: false, reason: "email alerts not configured" });
     return;
   }

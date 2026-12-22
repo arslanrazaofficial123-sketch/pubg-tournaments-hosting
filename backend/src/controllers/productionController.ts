@@ -23,7 +23,7 @@ type DropPoint = { x: number; y: number };
 type DropMap = Record<string, DropPoint>;
 
 /** Keeps only known maps with a valid 0..1 spot; anything else is ignored. */
-function cleanDrops(raw: unknown): DropMap {
+export function cleanDrops(raw: unknown): DropMap {
   const out: DropMap = {};
   if (!raw || typeof raw !== "object") return out;
   for (const map of DROP_MAPS) {
@@ -845,6 +845,7 @@ export const listRegisteredTeams = asyncHandler(async (req: Request, res: Respon
     createdAt?: Date;
     updatedAt?: Date;
     members?: Array<{ uid: string; inGameName: string; picture?: string }>;
+    drops?: unknown;
   }>;
   res.json(
     regs
@@ -858,6 +859,7 @@ export const listRegisteredTeams = asyncHandler(async (req: Request, res: Respon
         slotNumber: r.slotNumber ?? null,
         status: r.status,
         source: "registration",
+        drops: cleanDrops(r.drops),
         players: (r.members || []).map((m) => ({ uid: m.uid, photo: m.picture || "", inGameName: m.inGameName })),
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,

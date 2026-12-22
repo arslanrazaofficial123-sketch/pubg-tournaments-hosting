@@ -1,3 +1,4 @@
+import { canSendMail } from "../utils/adminEmails.js";
 import type { Request, Response, NextFunction } from "express";
 import { sendErrorAlert } from "../services/emailService.js";
 import { env } from "../config/env.js";
@@ -20,7 +21,7 @@ export function errorHandler(
 ) {
   console.error(err);
 
-  if (env.smtpUser && env.alertEmail && canSendAlert()) {
+  if (canSendMail() && canSendAlert()) {
     sendErrorAlert({
       source: "Backend / API",
       message: err.message || "Internal server error",

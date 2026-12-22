@@ -64,9 +64,10 @@ export async function apiClient<T>(
     }
   }
 
+  /* headers last: spreading options after it would replace the merged headers and drop the auth token */
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    headers,
     ...options,
+    headers,
   });
 
   if (!response.ok) {

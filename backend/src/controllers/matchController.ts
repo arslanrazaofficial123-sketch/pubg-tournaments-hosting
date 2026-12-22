@@ -8,12 +8,16 @@ import {
 } from "../services/matchService.js";
 import { verifyToken } from "../utils/jwt.js";
 import { maskMatch } from "../utils/revealMask.js";
-import { deliverMatchCredentials } from "../services/matchCredentialsService.js";
+import { deliverMatchCredentials, runDueCredentialsOnce, runDueCredentialsThrottled } from "../services/matchCredentialsService.js";
+import { env } from "../config/env.js";
 
 export const getMatchesList = asyncHandler(async (req: Request, res: Response) => {
   const tournamentId = req.query.tournamentId as string;
   const dayStr = req.query.day as string;
   const day = dayStr ? parseInt(dayStr, 10) : undefined;
+
+  /* on serverless hosts no timer runs, so a due match is sent as soon as anyone looks at the matches */
+  await runDueCredentialsThrottled().catch((e) => console.error("[match-credentials] lazy check failed:", e));
 
   const matches = await getMatches(tournamentId, day);
 
@@ -30,12 +34,24 @@ export const getMatchesList = asyncHandler(async (req: Request, res: Response) =
 
 
 /** Room ID + password saved with no reveal time set: send to every team right away (in the background). */
-function sendNowIfReady(m: { id?: string; roomId?: string; roomPassword?: string; revealAt?: string; autoSend?: boolean; credentialsSentAt?: string } | null) {
+async function sendNowIfReady(m: { id?: string; roomId?: string; roomPassword?: string; revealAt?: string; autoSend?: boolean; credentialsSentAt?: string } | null) {
   if (!m?.id || !m.roomId || !m.roomPassword || m.revealAt || m.autoSend === false || m.credentialsSentAt) return;
-  deliverMatchCredentials(m.id, { by: "auto-on-upload" })
+  /* awaited: on serverless hosts a background promise is frozen once the response is sent */
+  await deliverMatchCredentials(m.id, { by: "auto-on-upload" })
     .then((o) => console.log(`[match-credentials] on-upload ${m.id}: ${o.message}`))
     .catch((e) => console.error("[match-credentials] on-upload failed:", e));
 }
+
+/** For a free external pinger / Vercel cron: GET /api/matches/cron/run with header x-cron-secret (or ?secret=). */
+export const runCredentialsCron = asyncHandler(async (req: Request, res: Response) => {
+  const given = String(req.headers["x-cron-secret"] || req.query.secret || "");
+  if (!env.cronSecret || given !== env.cronSecret) {
+    res.status(401).json({ message: "Invalid cron secret" });
+    return;
+  }
+  const fired = await runDueCredentialsOnce();
+  res.json({ success: true, fired });
+});
 
 export const createNewMatch = asyncHandler(async (req: Request, res: Response) => {
   const { tournamentId, day, stage, title, map, time, date, groups, roomId, roomPassword, revealAt } = req.body;
@@ -59,7 +75,7 @@ export const createNewMatch = asyncHandler(async (req: Request, res: Response) =
     revealAt: revealAt || "",
   });
 
-  sendNowIfReady(match as never);
+  await sendNowIfReady(match as never);
   res.status(201).json(match);
 });
 
@@ -80,7 +96,7 @@ export const updateExistingMatch = asyncHandler(async (req: Request, res: Respon
     res.status(404).json({ message: "Match not found" });
     return;
   }
-  sendNowIfReady(match as never);
+  await sendNowIfReady(match as never);
   res.json(match);
 });
 

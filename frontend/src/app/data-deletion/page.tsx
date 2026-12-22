@@ -7,6 +7,7 @@ import { useAlert } from "@/components/ui/AlertProvider";
 import { apiClient } from "@/services/api/client";
 import { CheckCircle, Loader2 } from "lucide-react";
 
+import { SUPPORT_WHATSAPP_LINK } from "@/lib/site";
 export default function DataDeletionPage() {
   const { showAlert } = useAlert();
   const [fullName, setFullName] = useState("");
@@ -136,7 +137,7 @@ export default function DataDeletionPage() {
               </a>{" "}
               or{" "}
               <a
-                href="https://wa.me/923269546755"
+                href={SUPPORT_WHATSAPP_LINK}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-semibold text-accent hover:underline"
@@ -290,7 +291,7 @@ export default function DataDeletionPage() {
             </a>{" "}
             or{" "}
             <a
-              href="https://wa.me/923269546755"
+              href={SUPPORT_WHATSAPP_LINK}
               target="_blank"
               rel="noopener noreferrer"
               className="font-semibold text-accent hover:underline"

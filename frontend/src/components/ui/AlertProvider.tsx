@@ -87,7 +87,7 @@ export function AlertProvider({ children }: { children: React.ReactNode }) {
       {children}
 
       {/* Toast Notifications Container */}
-      <div className="fixed top-4 right-4 z-[9999] flex w-full max-w-sm flex-col gap-2 p-4 sm:p-0">
+      <div className="pointer-events-none fixed top-4 right-4 z-[9999] flex w-full max-w-sm flex-col gap-2 p-4 sm:p-0" aria-live="polite">
         {toasts.map((toast) => {
           const Icon = {
             success: CheckCircle2,
@@ -114,7 +114,7 @@ export function AlertProvider({ children }: { children: React.ReactNode }) {
             <div
               key={toast.id}
               className={cn(
-                "flex items-start gap-3 rounded-lg border p-4 shadow-lg backdrop-blur-md transition-all duration-300 animate-fade-in-up",
+                "pointer-events-auto flex items-start gap-3 rounded-lg border p-4 shadow-lg backdrop-blur-md transition-all duration-300 animate-fade-in-up",
                 typeStyles
               )}
               role="alert"

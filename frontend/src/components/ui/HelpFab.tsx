@@ -1,9 +1,10 @@
 import { MessageCircle, Phone } from "lucide-react";
 
+import { SUPPORT_WHATSAPP_LINK } from "@/lib/site";
 export function HelpFab() {
   return (
     <a
-      href="https://wa.me/923269546755"
+      href={SUPPORT_WHATSAPP_LINK}
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Contact support on WhatsApp"

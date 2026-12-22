@@ -8,7 +8,8 @@ import { TournamentModal } from "@/features/tournaments/components/TournamentMod
 import { getSessionUser, isLoggedIn as checkLoggedIn, logout, setSession } from "@/lib/auth";
 import { isIntegerOnly, sanitizeIntegerInput } from "@/lib/validation";
 import { getTournaments, fetchAllRegistrations } from "@/services/api/tournaments";
-import { RevealGate } from "@/components/RevealGate";
+import { RoomCredentials } from "@/components/RoomCredentials";
+import { NotificationCenter } from "@/components/NotificationCenter";
 import { fetchMatches } from "@/services/api/matches";
 import { deleteAccount, linkUidToAccount } from "@/services/api/auth";
 import type { UserProfile } from "@/types/auth";
@@ -42,12 +43,12 @@ function EmptyState({ message }: { message: string }) {
   );
 }
 
-function MatchCountdown({ targetDate }: { targetDate: Date }) {
+function MatchCountdown({ targetDate }: { targetDate: Date | string }) {
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
 
   useEffect(() => {
     const calculateTimeLeft = () => {
-      const difference = targetDate.getTime() - new Date().getTime();
+      const difference = new Date(targetDate).getTime() - new Date().getTime();
       let newTime = { days: 0, hours: 0, minutes: 0, seconds: 0 };
 
       if (difference > 0) {
@@ -432,7 +433,7 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <Button variant="outline" onClick={() => router.push("/profile")} className="py-2.5">
                 View Profile
               </Button>
@@ -449,6 +450,8 @@ export default function DashboardPage() {
             </div>
           </div>
         </div>
+
+        <NotificationCenter className="mt-6" />
 
         {/* Link PUBG UID (Google users) */}
         {isGoogleUser && (
@@ -513,37 +516,10 @@ export default function DashboardPage() {
                     <span className="block text-[9px] uppercase font-bold text-text-primary/30 tracking-widest">Time</span>
                     <span className="font-semibold text-text-primary">{nextMatch.time}</span>
                   </div>
-                  {(() => {
-                    const canShow = nextMatch.revealAt ? !nextMatch.locked : canShowRoomDetails(nextMatch.date, nextMatch.time);
-                                if (nextMatch.revealAt && nextMatch.locked) return <RevealGate revealAt={nextMatch.revealAt} tournamentId={nextMatch.tournamentId} matchId={nextMatch.id} />;
-                    if (canShow) {
-                      return (
-                        <>
-                          {nextMatch.roomId && (
-                            <div>
-                              <span className="block text-[9px] uppercase font-bold text-text-primary/30 tracking-widest">Room ID</span>
-                              <span className="font-mono font-bold text-emerald-400">{nextMatch.roomId}</span>
-                            </div>
-                          )}
-                          {nextMatch.roomPassword && (
-                            <div>
-                              <span className="block text-[9px] uppercase font-bold text-text-primary/30 tracking-widest">Room Password</span>
-                              <span className="font-mono font-bold text-emerald-400">{nextMatch.roomPassword}</span>
-                            </div>
-                          )}
-                        </>
-                      );
-                    } else {
-                      return (
-                        <div className="col-span-2">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-yellow-500/10 border border-yellow-500/20 text-[9px] font-bold text-yellow-400 uppercase tracking-wider">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-                            Room details 15m before start
-                          </span>
-                        </div>
-                      );
-                    }
-                  })()}
+                  <RoomCredentials
+                    match={nextMatch}
+                    canShow={nextMatch.revealAt ? !nextMatch.locked : canShowRoomDetails(nextMatch.date, nextMatch.time) || !!nextMatch.credentialsSentAt}
+                  />
                 </div>
               </div>
 

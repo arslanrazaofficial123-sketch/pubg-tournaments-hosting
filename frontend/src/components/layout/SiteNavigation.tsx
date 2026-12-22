@@ -7,7 +7,7 @@ import { isLoggedIn as checkLoggedIn, getSessionUser, logout } from "@/lib/auth"
 import { getTournaments, fetchAllRegistrations } from "@/services/api/tournaments";
 import { warmUpApi } from "@/services/api";
 import { cn } from "@/lib/utils";
-import { LogOut, Menu, X } from "lucide-react";
+import { BookOpen, Home, Info, LayoutDashboard, LogOut, Menu, MessageSquare, Phone, ShoppingBag, Star, Trophy, UserCircle, Users, Wallet, Receipt, X, type LucideIcon } from "lucide-react";
 
 import { useEffect, useState } from "react";
 
@@ -20,6 +20,24 @@ const NAV_ITEMS = [
   { label: "Contact Us", href: "/contact" },
   { label: "Rules & Terms", href: "/rules-terms" },
 ] as const;
+
+/** Icon shown on the left of every menu entry (tournament pages use the trophy). */
+function iconFor(href: string): LucideIcon {
+  if (href === "/") return Home;
+  if (href === "/dashboard") return LayoutDashboard;
+  if (href.startsWith("/dashboard/tournaments")) return Trophy;
+  if (href === "/wallet") return Wallet;
+  if (href === "/shop") return ShoppingBag;
+  if (href === "/shop/history") return Receipt;
+  if (href === "/player-photos") return Users;
+  if (href === "/profile") return UserCircle;
+  if (href === "/services") return Star;
+  if (href === "/reviews") return MessageSquare;
+  if (href === "/about") return Info;
+  if (href === "/contact") return Phone;
+  if (href === "/rules-terms") return BookOpen;
+  return Trophy;
+}
 
 let cachedIsLoggedIn: boolean | null = null;
 let cachedApprovedRegistrations: any[] | null = null;
@@ -168,20 +186,22 @@ export function SiteNavigation() {
         ? pathname === "/dashboard"
         : pathname.startsWith(item.href);
 
+    const Icon = iconFor(item.href);
     return (
       <li key={item.label}>
         <Link
           href={item.href}
           onClick={() => setIsMenuOpen(false)}
           className={cn(
-            "relative block rounded-lg px-3 py-2 text-xs sm:px-4 sm:py-2 sm:text-sm font-medium transition-all duration-300 whitespace-nowrap",
+            "relative flex items-center gap-3 rounded-lg px-3 py-2 text-xs sm:px-4 sm:py-2 sm:text-sm font-medium transition-all duration-300",
             isActive
               ? "bg-white/5 text-text-primary shadow-sm"
               : "text-text-primary/60 hover:bg-white/5 hover:text-text-primary/95",
             mobile && "min-h-[44px] px-4 py-3 text-sm"
           )}
         >
-          {item.label}
+          <Icon className={cn("h-4 w-4 shrink-0", isActive ? "text-accent" : "text-text-primary/50")} aria-hidden="true" />
+          <span className="min-w-0 truncate">{item.label}</span>
           {!mobile && (
             <span
               className={cn(

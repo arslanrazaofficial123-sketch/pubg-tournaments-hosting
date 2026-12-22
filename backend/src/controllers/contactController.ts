@@ -1,3 +1,4 @@
+import { canSendMail } from "../utils/adminEmails.js";
 import type { Request, Response } from "express";
 import { asyncHandler } from "../middleware/asyncHandler.js";
 import { sendContactAlert } from "../services/emailService.js";
@@ -11,7 +12,7 @@ export const submitContact = asyncHandler(async (req: Request, res: Response) =>
     return;
   }
 
-  if (!env.smtpUser || !env.alertEmail) {
+  if (!canSendMail()) {
     res.status(500).json({
       message: "Email alerts are not configured on the server yet",
     });

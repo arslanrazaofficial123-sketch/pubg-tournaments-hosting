@@ -13,6 +13,7 @@ import teamDataRoutes from "./teamDataRoutes.js";
 import productionRoutes from "./productionRoutes.js";
 import showcaseRoutes from "./showcaseRoutes.js";
 import waRoutes from "./waRoutes.js";
+import notificationRoutes from "./notificationRoutes.js";
 
 const router = Router();
 
@@ -30,6 +31,7 @@ router.use("/team-data", teamDataRoutes);
 router.use("/production", productionRoutes);
 router.use("/showcase", showcaseRoutes);
 router.use("/wa", waRoutes);
+router.use("/notifications", notificationRoutes);
 
 router.get("/health", (_req: Request, res: Response) => {
   res.json({ status: "ok" });
