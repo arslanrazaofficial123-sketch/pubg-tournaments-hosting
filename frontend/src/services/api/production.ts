@@ -2,6 +2,25 @@ import { ApiError, API_BASE_URL } from "./client";
 
 const TOKEN_KEY = "production_token";
 
+/** Maps a team can mark its drop spot on (same names as the NodeCG minimap). */
+export const DROP_MAP_NAMES = ["Erangel", "Miramar", "Rondo"] as const;
+export type DropMapName = (typeof DROP_MAP_NAMES)[number];
+/** x, y = 0..1 of the map picture (left→right, top→bottom). */
+export interface DropPoint {
+  x: number;
+  y: number;
+}
+export type TeamDrops = Partial<Record<DropMapName, DropPoint>>;
+
+/** Another team's marked spots, shown while a team marks its own. */
+export interface OtherTeamDrops {
+  teamName: string;
+  teamTag?: string;
+  teamLogo: string;
+  group?: string;
+  drops: TeamDrops;
+}
+
 export interface ProductionPlayer {
   uid: string;
   photo: string;
@@ -17,6 +36,7 @@ export interface ProductionTeam {
   teamLogo: string;
   group?: string;
   players: ProductionPlayer[];
+  drops?: TeamDrops;
   source: ProductionTeamSource;
   bytes: number;
   createdAt?: string;
@@ -46,6 +66,7 @@ export interface TeamPayload {
   teamLogo: string;
   players: ProductionPlayer[];
   group?: string;
+  drops?: TeamDrops;
 }
 
 export function productionToken(): string | null {
@@ -250,6 +271,7 @@ export interface PublicTeam {
   teamLogo: string;
   group?: string;
   players: ProductionPlayer[];
+  drops?: TeamDrops;
   updatedAt?: string;
 }
 
@@ -292,4 +314,9 @@ export async function updatePublicTeam(
     method: "PUT",
     body: JSON.stringify(payload),
   });
+}
+
+/** Every team of the tournament that has marked a drop spot. */
+export async function getPublicDrops(slug: string): Promise<OtherTeamDrops[]> {
+  return publicFetch<OtherTeamDrops[]>(`/production/public/${encodeURIComponent(slug)}/drops`);
 }

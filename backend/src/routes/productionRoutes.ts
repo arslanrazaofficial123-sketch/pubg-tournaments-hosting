@@ -7,6 +7,7 @@ import {
   exportProductionRoster,
   exportProductionTeam,
   getProductionTournament,
+  getPublicDrops,
   getPublicTeam,
   getPublicTournament,
   listProductionTeams,
@@ -27,6 +28,7 @@ router.post("/login", productionLogin);
 
 // Public share-link upload (no account). Must be registered before requireProduction.
 router.get("/public/:slug", getPublicTournament);
+router.get("/public/:slug/drops", getPublicDrops);
 router.post("/public/:slug/teams", submitPublicTeam);
 router.get("/public/:slug/teams/:token", getPublicTeam);
 router.put("/public/:slug/teams/:token", updatePublicTeam);

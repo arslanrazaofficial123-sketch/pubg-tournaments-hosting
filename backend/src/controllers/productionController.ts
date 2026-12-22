@@ -17,6 +17,26 @@ const MAX_DATA_URL_CHARS = 8 * 1024 * 1024;
 
 type TeamSource = "organizer" | "link";
 
+/** Maps a team can mark its drop spot on (names match the NodeCG minimap). */
+const DROP_MAPS = ["Erangel", "Miramar", "Rondo"] as const;
+type DropPoint = { x: number; y: number };
+type DropMap = Record<string, DropPoint>;
+
+/** Keeps only known maps with a valid 0..1 spot; anything else is ignored. */
+function cleanDrops(raw: unknown): DropMap {
+  const out: DropMap = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const map of DROP_MAPS) {
+    const d = (raw as Record<string, unknown>)[map] as { x?: unknown; y?: unknown } | undefined;
+    const x = Number(d?.x);
+    const y = Number(d?.y);
+    if (d && Number.isFinite(x) && Number.isFinite(y) && x >= 0 && x <= 1 && y >= 0 && y <= 1) {
+      out[map] = { x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 };
+    }
+  }
+  return out;
+}
+
 interface PlayerDoc {
   uid: string;
   photo: string;
@@ -32,6 +52,7 @@ interface TeamDoc {
   logoBytes?: number;
   group?: string;
   players?: PlayerDoc[];
+  drops?: DropMap;
   source?: TeamSource;
   createdAt?: Date;
   updatedAt?: Date;
@@ -120,6 +141,7 @@ function serializeTeam(team: TeamDoc) {
     teamLogo: team.teamLogo,
     group: team.group || "",
     players: (team.players || []).map((p) => ({ uid: p.uid, photo: p.photo })),
+    drops: cleanDrops(team.drops),
     source: (team.source || "organizer") as TeamSource,
     bytes: teamBytes(team),
     createdAt: team.createdAt,
@@ -173,7 +195,7 @@ type ParsedPlayer = { uid: string; photo: string };
 function validateTeamInput(
   body: Record<string, unknown>,
   existing?: TeamDoc,
-): { error: string } | { teamName: string; teamTag: string; teamLogo: string; players: ParsedPlayer[] } {
+): { error: string } | { teamName: string; teamTag: string; teamLogo: string; players: ParsedPlayer[]; drops?: DropMap } {
   const { teamName, teamLogo, players } = body;
   /* clan tag: kept as typed (case and symbols matter, e.g. "DKx E"), spaces at the ends trimmed */
   const teamTag = typeof body.teamTag === "string" ? body.teamTag.replace(/\s+/g, " ").trim() : "";
@@ -217,7 +239,9 @@ function validateTeamInput(
     }
     parsed.push({ uid, photo: photo as string });
   }
-  return { teamName: teamName.trim(), teamTag, teamLogo: teamLogo as string, players: parsed };
+  /* drop spots: only when the request carries them (an edit without them keeps the saved ones) */
+  const drops = body.drops === undefined ? undefined : cleanDrops(body.drops);
+  return { teamName: teamName.trim(), teamTag, teamLogo: teamLogo as string, players: parsed, ...(drops ? { drops } : {}) };
 }
 
 async function findDuplicateName(tournamentId: string, teamName: string, exceptId?: string) {
@@ -395,6 +419,7 @@ export const createProductionTeam = asyncHandler(async (req: Request, res: Respo
     teamName: input.teamName,
     teamTag: input.teamTag,
     group: grp.group,
+    drops: input.drops || {},
     source: "organizer",
     ...media,
   });
@@ -635,6 +660,7 @@ function publicTeam(team: TeamDoc) {
     teamLogo: team.teamLogo,
     group: team.group || "",
     players: (team.players || []).map((p) => ({ uid: p.uid, photo: p.photo })),
+    drops: cleanDrops(team.drops),
     updatedAt: team.updatedAt,
   };
 }
@@ -683,12 +709,37 @@ export const submitPublicTeam = asyncHandler(async (req: Request, res: Response)
     teamName: input.teamName,
     teamTag: input.teamTag,
     group: grp.group,
+    drops: input.drops || {},
     source: "link",
     editTokenHash: hashToken(editToken),
     ...media,
   });
 
   res.status(201).json({ success: true, editToken, teamName: input.teamName });
+});
+
+/** Every team of the tournament that has marked a drop spot (shown to teams while they mark theirs). */
+export const getPublicDrops = asyncHandler(async (req: Request, res: Response) => {
+  const t = await findBySlug(String(req.params.slug));
+  if (!t) {
+    res.status(404).json({ message: "This upload link is not valid" });
+    return;
+  }
+  const teams = (await ProductionTeamModel.find(
+    { tournamentId: t.id },
+    { teamName: 1, teamTag: 1, teamLogo: 1, group: 1, drops: 1 },
+  ).lean()) as TeamDoc[];
+  res.json(
+    teams
+      .map((team) => ({
+        teamName: team.teamName,
+        teamTag: team.teamTag || "",
+        teamLogo: team.teamLogo,
+        group: team.group || "",
+        drops: cleanDrops(team.drops),
+      }))
+      .filter((team) => Object.keys(team.drops).length > 0),
+  );
 });
 
 async function findTeamByToken(t: TournamentDoc, token: string): Promise<TeamDoc | null> {
@@ -738,7 +789,7 @@ export const updatePublicTeam = asyncHandler(async (req: Request, res: Response)
   const media = await storeTeamMedia(input, team);
   const updated = (await ProductionTeamModel.findOneAndUpdate(
     { id: team.id },
-    { $set: { teamName: input.teamName, teamTag: input.teamTag, group: grp.group, ...media } },
+    { $set: { teamName: input.teamName, teamTag: input.teamTag, group: grp.group, ...(input.drops ? { drops: input.drops } : {}), ...media } },
     { new: true },
   ).lean()) as TeamDoc | null;
   await cleanupReplacedMedia(team, media);

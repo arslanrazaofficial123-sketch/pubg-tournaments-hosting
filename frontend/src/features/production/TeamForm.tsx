@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import type { ProductionPlayer, TeamPayload } from "@/services/api/production";
+import type { OtherTeamDrops, ProductionPlayer, TeamDrops, TeamPayload } from "@/services/api/production";
+import { DropMapPicker } from "./DropMaps";
 import { btnPrimary, inputCls, Panel } from "./ProductionShell";
 import { LOGO_OPTS, MAX_PAYLOAD_CHARS, PHOTO_OPTS, prepareImage, shrinkDataUrl } from "./utils";
 
@@ -18,13 +19,15 @@ function rowKey(): string {
 }
 
 export interface TeamFormProps {
-  initial?: { teamName: string; teamTag?: string; teamLogo: string; players: ProductionPlayer[]; group?: string };
+  initial?: { teamName: string; teamTag?: string; teamLogo: string; players: ProductionPlayer[]; group?: string; drops?: TeamDrops };
   /** Group letters to pick from. Empty/undefined = the tournament has no groups (no picker is shown). */
   groups?: string[];
   maxPlayers?: number;
   submitLabel: string;
   busyLabel?: string;
   disabled?: boolean;
+  /** Loads the drop spots other teams already marked (shown on the maps). Omit to hide that. */
+  loadOtherDrops?: () => Promise<OtherTeamDrops[]>;
   /** Should throw an Error with a user-facing message on failure. Return true to reset the form. */
   onSubmit: (payload: TeamPayload) => Promise<boolean | void>;
 }
@@ -36,6 +39,7 @@ export function TeamForm({
   submitLabel,
   busyLabel = "Uploading...",
   disabled = false,
+  loadOtherDrops,
   onSubmit,
 }: TeamFormProps) {
   const [teamName, setTeamName] = useState(initial?.teamName ?? "");
@@ -46,9 +50,27 @@ export function TeamForm({
   const [players, setPlayers] = useState<PlayerRow[]>(
     (initial?.players ?? []).map((p) => ({ key: rowKey(), uid: p.uid, photo: p.photo, label: "Saved photo" })),
   );
+  const [drops, setDrops] = useState<TeamDrops>(initial?.drops ?? {});
+  const [others, setOthers] = useState<OtherTeamDrops[]>([]);
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState("");
+  const ownName = (initial?.teamName ?? "").trim().toLowerCase();
+  useEffect(() => {
+    if (!loadOtherDrops) return;
+    let live = true;
+    loadOtherDrops()
+      .then((list) => {
+        if (live) setOthers(list.filter((t) => t.teamName.trim().toLowerCase() !== ownName));
+      })
+      .catch(() => {
+        /* the maps still work without the other teams */
+      });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const logoRef = useRef<HTMLInputElement>(null);
   const photosRef = useRef<HTMLInputElement>(null);
 
@@ -144,6 +166,7 @@ export function TeamForm({
         teamTag: teamTag.trim(),
         teamLogo: sendLogo,
         players: sendPlayers,
+        drops,
         ...(groups.length > 1 ? { group } : {}),
       });
       if (reset) {
@@ -152,6 +175,7 @@ export function TeamForm({
         setLogo("");
         setLogoLabel("");
         setPlayers([]);
+        setDrops({});
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -332,6 +356,14 @@ export function TeamForm({
           }}
         />
       </Panel>
+
+      <DropMapPicker
+        value={drops}
+        onChange={setDrops}
+        others={others}
+        own={{ name: teamName.trim(), tag: teamTag.trim(), logo }}
+        disabled={locked}
+      />
 
       {error && (
         <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">

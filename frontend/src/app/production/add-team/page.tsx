@@ -6,6 +6,7 @@ import { ApiError } from "@/services/api";
 import {
   createProductionTeam,
   getProductionTournament,
+  listProductionTeams,
   type ProductionTournament,
 } from "@/services/api/production";
 import {
@@ -76,6 +77,11 @@ export default function ProductionAddTeamPage() {
           <TeamForm
             key={formKey}
             groups={tournament.groups}
+            loadOtherDrops={async () =>
+              (await listProductionTeams(tournament.id))
+                .filter((t) => t.drops && Object.keys(t.drops).length > 0)
+                .map((t) => ({ teamName: t.teamName, teamTag: t.teamTag, teamLogo: t.teamLogo, group: t.group, drops: t.drops ?? {} }))
+            }
             submitLabel="Save team to tournament →"
             busyLabel="Uploading images..."
             onSubmit={async (payload) => {

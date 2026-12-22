@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ApiError } from "@/services/api";
@@ -13,6 +13,8 @@ import {
   listProductionTeams,
   updateProductionTeam,
   updateProductionTournament,
+  DROP_MAP_NAMES,
+  type DropMapName,
   type ProductionTeam,
   type ProductionTournament,
 } from "@/services/api/production";
@@ -29,6 +31,7 @@ import {
   useProductionGuard,
   useQueryParam,
 } from "@/features/production/ProductionShell";
+import { DropOverview, MapCanvas } from "@/features/production/DropMaps";
 import { formatBytes, formatPkt, isoToPktInput, pktInputToIso, plural, timeLeft } from "@/features/production/utils";
 
 type Filter = "all" | "organizer" | "link" | "photos" | "logo";
@@ -61,6 +64,8 @@ export default function ProductionTournamentPage() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [groupFilter, setGroupFilter] = useState("");
+  const [dropFocus, setDropFocus] = useState<{ map: DropMapName; teamId: string } | null>(null);
+  const overviewRef = useRef<HTMLDivElement>(null);
 
 
   const id = useQueryParam("id");
@@ -388,6 +393,12 @@ export default function ProductionTournamentPage() {
           </p>
         )}
 
+        {teams.some((t) => t.drops && Object.keys(t.drops).length > 0) && (
+          <div ref={overviewRef}>
+            <DropOverview teams={teams} focus={dropFocus} onFocus={setDropFocus} />
+          </div>
+        )}
+
         <Panel>
           <div className="grid gap-4 md:grid-cols-[1.4fr_1fr_auto] md:items-end">
             <div>
@@ -476,6 +487,45 @@ export default function ProductionTournamentPage() {
                   <button type="button" className={linkCls} disabled={zipping !== ""} onClick={() => downloadTeam(team)}>
                     {zipping === team.id ? "Preparing..." : "Download team ZIP ↓"}
                   </button>
+                </div>
+
+                <div className="mt-5">
+                  <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-text-primary/50">
+                    Drop locations
+                    {DROP_MAP_NAMES.every((m) => !team.drops?.[m]) && <span className="ml-2 font-normal normal-case tracking-normal text-red-300">not marked yet</span>}
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {DROP_MAP_NAMES.map((m) => {
+                      const d = team.drops?.[m];
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          disabled={!d}
+                          title={d ? `Show ${team.teamName} on ${m}` : `${m}: not marked`}
+                          onClick={() => {
+                            setDropFocus({ map: m, teamId: team.id });
+                            overviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                          }}
+                          className="group cursor-pointer text-left disabled:cursor-default"
+                        >
+                          {d ? (
+                            <MapCanvas
+                              map={m}
+                              markers={[{ key: team.id, name: team.teamName, tag: team.teamTag, logo: team.teamLogo, x: d.x, y: d.y, highlight: true }]}
+                              labels={false}
+                              className="transition-opacity group-hover:opacity-80"
+                            />
+                          ) : (
+                            <div className="flex aspect-square w-full items-center justify-center rounded-xl border border-dashed border-border text-[11px] text-text-primary/30">
+                              —
+                            </div>
+                          )}
+                          <span className={`mt-1 block text-center text-[11px] ${d ? "text-text-primary/70" : "text-text-primary/30"}`}>{m}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div className="mt-5 flex-1">

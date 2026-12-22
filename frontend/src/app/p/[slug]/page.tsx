@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { ApiError } from "@/services/api";
 import {
+  getPublicDrops,
   getPublicTeam,
   getPublicTournament,
   submitPublicTeam,
@@ -126,7 +127,7 @@ export default function PublicUploadPage() {
       <Eyebrow>Team media upload</Eyebrow>
       <h1 className="mt-3 text-4xl font-bold tracking-tight text-text-primary sm:text-5xl">{tournament.name}</h1>
       <p className="mt-3 text-sm text-text-primary/60">
-        Send your team logo, and optionally each player&apos;s photo with their UID. No account needed.
+        Send your team logo, mark where your team drops on each map, and optionally add each player&apos;s photo with their UID. No account needed.
       </p>
       <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         <span className={`flex items-center gap-2 ${tournament.isOpen ? "text-accent" : "text-red-300"}`}>
@@ -187,6 +188,7 @@ export default function PublicUploadPage() {
           maxPlayers={tournament.maxPlayers}
           groups={tournament.groups}
           disabled={!tournament.isOpen}
+          loadOtherDrops={() => getPublicDrops(slug)}
           submitLabel="Save changes →"
           onSubmit={async (payload) => {
             try {
@@ -222,6 +224,7 @@ export default function PublicUploadPage() {
         <TeamForm
           maxPlayers={tournament.maxPlayers}
           groups={tournament.groups}
+          loadOtherDrops={() => getPublicDrops(slug)}
           submitLabel="Submit team →"
           busyLabel="Uploading... please keep this page open"
           onSubmit={async (payload) => {
