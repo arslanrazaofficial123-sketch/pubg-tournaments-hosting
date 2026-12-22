@@ -111,9 +111,9 @@ export const registerTournament = asyncHandler(async (req: Request, res: Respons
     if (err.message === "TOURNAMENT_NOT_FOUND") {
       res.status(404).json({ message: "Tournament not found" });
     } else if (err.message === "TOURNAMENT_FULL") {
-      res.status(400).json({ message: "Tournament is full" });
+      res.status(400).json({ message: "Tournament is full", code: "TOURNAMENT_FULL", canWaitlist: true });
     } else if (err.message === "GROUP_FULL") {
-      res.status(400).json({ message: "Selected group is full" });
+      res.status(400).json({ message: "Selected group is full", code: "GROUP_FULL", canWaitlist: true });
     } else if (err.message === "INVALID_GROUP") {
       res.status(400).json({ message: "Selected group is invalid" });
     } else if (err.message === "TEAM_NAME_ALREADY_EXISTS") {
@@ -150,6 +150,8 @@ export const updateRegStatus = asyncHandler(async (req: Request, res: Response) 
   } catch (err: any) {
     if (err.message === "REGISTRATION_NOT_FOUND") {
       res.status(404).json({ message: "Registration not found" });
+    } else if (err.message === "NO_FREE_SLOT") {
+      res.status(409).json({ message: "No free slot in this tournament yet. The team stays on the waiting list." });
     } else {
       res.status(500).json({ message: err.message || "Failed to update registration status" });
     }

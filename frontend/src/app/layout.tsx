@@ -1,10 +1,11 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Poppins, Space_Grotesk } from "next/font/google";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { AlertProvider } from "@/components/ui";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import ActivityTrackerInitializer from "@/components/ActivityTrackerInitializer";
+import RefCapture from "@/components/RefCapture";
 import { ErrorMonitor } from "@/components/ErrorMonitor";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
@@ -26,7 +27,12 @@ export const metadata: Metadata = {
   title: "EPIX Esports",
   description:
     "Your hub for PUBG Mobile tournaments — upcoming events, live matches, and past results.",
+  manifest: "/manifest.webmanifest",
+  icons: { icon: "/icons/icon-192.png", apple: "/icons/icon-192.png" },
+  appleWebApp: { capable: true, title: "EPIX", statusBarStyle: "black-translucent" },
 };
+
+export const viewport: Viewport = { themeColor: "#0b1020" };
 
 export default function RootLayout({
   children,
@@ -41,6 +47,7 @@ export default function RootLayout({
           <LanguageSwitcher />
           <ErrorBoundary>
             <ActivityTrackerInitializer />
+            <RefCapture />
             <main className="flex-1">{children}</main>
             <SiteFooter />
           </ErrorBoundary>

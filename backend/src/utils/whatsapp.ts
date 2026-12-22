@@ -179,3 +179,23 @@ export async function sendMatchCredentialsWhatsApp(
 
   return { sent, failed, noNumber, total: registrations.length, waLinks, results };
 }
+
+/** Puts one plain message into the queue the organiser's WhatsApp gateway sends from. Returns how it was handled. */
+export async function queueWhatsApp(
+  to: string,
+  text: string,
+  meta: { teamName?: string; matchId?: string } = {},
+): Promise<"queued" | "sent" | "link" | "no-number"> {
+  if (!to || !text) return "no-number";
+  if (env.waGatewaySecret) {
+    try {
+      await WaMessageModel.create({ to: formatPhone(to), text, teamName: meta.teamName || "", matchId: meta.matchId || "" });
+      return "queued";
+    } catch (err) {
+      console.error("Failed to queue WhatsApp message:", err);
+      return "link";
+    }
+  }
+  if (env.whatsappApiKey) return (await sendViaBlueticks(to, text)) ? "sent" : "link";
+  return "link";
+}

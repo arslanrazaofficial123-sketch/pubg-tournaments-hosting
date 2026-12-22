@@ -3,6 +3,7 @@ import { asyncHandler } from "../middleware/asyncHandler.js";
 import type { AuthenticatedRequest } from "../middleware/auth.js";
 import { RegistrationModel } from "../models/Registration.js";
 import { cleanDrops } from "./productionController.js";
+import { isCaptain } from "./extrasController.js";
 
 type Reg = {
   id: string;
@@ -30,6 +31,7 @@ export const updateRegistrationDrops = asyncHandler(async (req: Request, res: Re
   const reg = (await RegistrationModel.findOne({ id: String(req.params.id) }).lean()) as Reg | null;
   if (!reg) { res.status(404).json({ message: "Registration not found" }); return; }
   if (!isStaff(req) && !isMember(req, reg)) { res.status(403).json({ message: "Only a player of this team can change its drop spots." }); return; }
+  if (!isStaff(req) && !isCaptain(reg, (req as AuthenticatedRequest).user?.uid || "")) { res.status(403).json({ message: "Only the team captain (the player who registered the team) can change the drop spots. You can view them." }); return; }
   if (reg.status === "rejected") { res.status(409).json({ message: "This registration was rejected." }); return; }
   const drops = cleanDrops(req.body?.drops);
   await RegistrationModel.updateOne({ id: reg.id }, { $set: { drops } });

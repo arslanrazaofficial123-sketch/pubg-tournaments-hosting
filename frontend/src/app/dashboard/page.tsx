@@ -590,10 +590,12 @@ export default function DashboardPage() {
                                 ? "bg-green-500/15 text-green-400"
                                 : reg.status === "rejected"
                                   ? "bg-red-500/15 text-red-400"
-                                  : "bg-yellow-500/15 text-yellow-400"
+                                  : reg.status === "waitlist"
+                                    ? "bg-sky-500/15 text-sky-300"
+                                    : "bg-yellow-500/15 text-yellow-400"
                             )}
                           >
-                            {reg.status || "pending"}
+                            {reg.status === "waitlist" ? "waiting list" : reg.status || "pending"}
                           </span>
                         </td>
                       </tr>

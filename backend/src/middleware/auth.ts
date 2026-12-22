@@ -1,5 +1,6 @@
 import type { Response, NextFunction, Request } from "express";
 import { verifyToken } from "../utils/jwt.js";
+import { getEpoch } from "../services/securityService.js";
 
 export interface AuthenticatedRequest extends Request {
   user?: {
@@ -10,6 +11,10 @@ export interface AuthenticatedRequest extends Request {
 }
 
 export function requireAuth(req: Request, res: Response, next: NextFunction) {
+  void authenticate(req, res, next);
+}
+
+async function authenticate(req: Request, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     res.status(401).json({ message: "Access denied. No token provided." });
@@ -21,6 +26,14 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   if (!decoded) {
     res.status(401).json({ message: "Invalid or expired token." });
     return;
+  }
+
+  /* staff tokens die when "sign out everywhere" was pressed after they were issued */
+  if (decoded.role === "admin" || decoded.role === "partner") {
+    if (Number(decoded.ep ?? 0) !== (await getEpoch())) {
+      res.status(401).json({ message: "Session ended. Please sign in again." });
+      return;
+    }
   }
 
   (req as AuthenticatedRequest).user = {

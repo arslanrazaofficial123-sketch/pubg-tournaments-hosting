@@ -67,6 +67,8 @@ export async function registerForTournament(
     paymentMethod?: "manual" | "wallet";
     members: Array<{ uid: string; inGameName: string; picture?: string }>;
     group?: string;
+    waitlist?: boolean;
+    referralCode?: string;
   },
 ): Promise<any> {
   return apiClient<any>(`/tournaments/${tournamentId}/register`, {
@@ -84,7 +86,7 @@ export interface Registration {
   whatsapp: string;
   receiptImage: string;
   transactionId: string;
-  status: "pending" | "approved" | "rejected";
+  status: "pending" | "approved" | "rejected" | "waitlist";
   members: Array<{ uid: string; inGameName: string; picture?: string }>;
   createdAt: string;
   kills?: number;

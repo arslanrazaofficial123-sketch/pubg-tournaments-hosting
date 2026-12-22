@@ -8,7 +8,7 @@ cloudinary.config({
 });
 
 export interface UploadImageParams {
-  kind: "avatar" | "team-logo" | "player-picture" | "wallet-proof" | "receipt" | "production-logo" | "production-photo" | "showcase";
+  kind: "avatar" | "team-logo" | "player-picture" | "wallet-proof" | "receipt" | "production-logo" | "production-photo" | "showcase" | "dispute" | "sponsor";
   uid?: string;
   teamName?: string;
   dataUrl: string;
@@ -27,6 +27,8 @@ const FOLDER_MAP: Record<string, string> = {
   "production-logo": "epix/production-logos",
   "production-photo": "epix/production-photos",
   showcase: "epix/showcase",
+  dispute: "epix/disputes",
+  sponsor: "epix/sponsors",
 };
 
 export async function uploadImageWithMeta(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -43,7 +43,14 @@ export function RegisterTournamentModal({
   const [receiptBase64, setReceiptBase64] = useState("");
   const [selectedGroup, setSelectedGroup] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [referralCode, setReferralCode] = useState("");
+  const [canWaitlist, setCanWaitlist] = useState(false);
+  const waitlistRef = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const [errorMsg, setErrorMsg] = useState("");
+  useEffect(() => {
+    try { const saved = localStorage.getItem("epix_ref"); if (saved) setReferralCode(saved); } catch { /* storage may be blocked */ }
+  }, []);
   const [showPaymentDetails, setShowPaymentDetails] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<"manual" | "wallet">("manual");
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
@@ -199,7 +206,10 @@ async function loadTeamData(): Promise<TeamData | null> {
           picture: m.photoUrl || savedTeam?.players?.[i]?.picture || undefined,
         })),
         group: selectedGroup || undefined,
+        waitlist: waitlistRef.current || undefined,
+        referralCode: referralCode.trim() || undefined,
       });
+      waitlistRef.current = false;
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -207,20 +217,31 @@ async function loadTeamData(): Promise<TeamData | null> {
       if (String(err?.message || "").includes("Insufficient wallet balance")) {
         setPaymentMethod("manual");
         setErrorMsg("Insufficient wallet balance. Please top up your wallet or pay manually with a receipt.");
+      } else if (/\b(is full|group is full)\b/i.test(String(err?.message || ""))) {
+        setCanWaitlist(true);
+        setErrorMsg("This tournament is full right now. You can join the waiting list: if a team drops out, the first team waiting gets the slot automatically and is told on WhatsApp.");
       } else {
         setErrorMsg(err.message || "Failed to submit registration. Please try again.");
       }
     } finally {
+      waitlistRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={`Register: ${tournament.title}`} width={600}>
-      <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-3.5 sm:space-y-5">
+      <form ref={formRef} onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-3.5 sm:space-y-5">
         {errorMsg && (
           <div className="p-2.5 bg-red-500/10 border border-red-500/30 rounded-lg text-xs sm:text-sm text-red-400">
             {errorMsg}
+            {canWaitlist && (
+              <button type="button" disabled={isSubmitting}
+                onClick={() => { waitlistRef.current = true; setErrorMsg(""); formRef.current?.requestSubmit(); }}
+                className="mt-2 block min-h-[40px] w-full cursor-pointer rounded-full bg-accent px-4 text-xs font-bold uppercase tracking-wider text-bg-primary disabled:opacity-50">
+                Join the waiting list
+              </button>
+            )}
           </div>
         )}
 
@@ -457,6 +478,13 @@ async function loadTeamData(): Promise<TeamData | null> {
             </div>
           </>
         )}
+
+        <Input
+          label="Referral code (optional)"
+          value={referralCode}
+          onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+          placeholder="e.g. EPX1A2B3C"
+        />
 
         {/* Submit */}
         <div className="flex justify-end gap-3 pt-4 border-t border-border">

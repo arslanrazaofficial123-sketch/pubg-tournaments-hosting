@@ -10,6 +10,7 @@ import {
 } from "../services/shopService.js";
 import { requireAuth, requireAdmin, type AuthenticatedRequest } from "../middleware/auth.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
+import { tellOrderStatus } from "../controllers/extrasController.js";
 import { sendOrderConfirmationEmail, sendAdminOrderNotificationEmail } from "../utils/email.js";
 
 const router = Router();
@@ -154,6 +155,7 @@ router.put(
       return;
     }
 
+    void tellOrderStatus(order as any);
     res.json({ order });
   }),
 );

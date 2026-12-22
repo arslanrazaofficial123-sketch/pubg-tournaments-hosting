@@ -2,6 +2,7 @@ import Image from "next/image";
 import type { Tournament } from "@/types/tournament";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "./StatusBadge";
+import { DeadlineCountdown } from "@/components/DeadlineCountdown";
 
 interface TournamentCardProps {
   tournament: Tournament;
@@ -29,6 +30,7 @@ function formatLabel(format: string) {
 
 /** Poster-style tournament card. Same data and click behaviour as before. */
 export function TournamentCard({ tournament, onClick, index = 1 }: TournamentCardProps) {
+  const slotsLeft = Math.max(0, tournament.maxTeams - tournament.registeredTeams);
   const slotPct = Math.min(
     100,
     Math.round((tournament.registeredTeams / Math.max(1, tournament.maxTeams)) * 100),
@@ -87,11 +89,15 @@ export function TournamentCard({ tournament, onClick, index = 1 }: TournamentCar
             {slotPct}%
           </span>
         </div>
+        <p className={cn("mt-1.5 text-[11px] font-semibold", slotsLeft === 0 ? "text-red-300" : slotsLeft <= 5 ? "text-[#f2b84b]" : "text-[#8da0c4]")} data-testid="slots-left">
+          {slotsLeft === 0 ? "Full - join the waiting list" : `${slotsLeft} slot${slotsLeft === 1 ? "" : "s"} left`}
+        </p>
 
         <div className="mt-4 flex justify-between gap-3 border-t border-white/15 pt-4 text-sm">
           <div>
             <div className="text-[11px] uppercase tracking-[0.1em] text-[#8da0c4]">Deadline</div>
             <div className="mt-0.5 font-semibold text-[#e8eefc]">{tournament.registrationDeadline}</div>
+            {tournament.status === "registration_open" && <DeadlineCountdown deadline={tournament.registrationDeadline} className="mt-0.5 block text-[11px] font-semibold text-[#f2b84b]" />}
           </div>
           <div className="text-right">
             <div className="text-[11px] uppercase tracking-[0.1em] text-[#8da0c4]">Prize pool</div>
@@ -117,7 +123,7 @@ export function TournamentCard({ tournament, onClick, index = 1 }: TournamentCar
           </span>
         ) : (
           <span className="epx-hd mt-5 inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full bg-[#2f5bff] text-base font-semibold text-white shadow-lg shadow-[#2f5bff]/30 transition-all group-hover:shadow-[#2f5bff]/60">
-            Register squad
+            {slotsLeft === 0 ? "Join waiting list" : "Register squad"}
           </span>
         )}
       </div>

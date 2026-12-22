@@ -7,6 +7,7 @@ import { UserModel } from "../models/User.js";
 import { notifyUser } from "./notificationService.js";
 import { sendEmail, sendMatchCredentialsEmail } from "../utils/email.js";
 import { getAlertRecipients } from "../utils/adminEmails.js";
+import { runRemindersOnce } from "./reminderService.js";
 
 export interface DeliverOutcome {
   ok: boolean;
@@ -224,6 +225,7 @@ export async function runDueCredentialsOnce(): Promise<number> {
   } finally {
     running = false;
   }
+  void runRemindersOnce();         // match reminders ride on the same checks (it limits itself to every 15 s)
   return fired;
 }
 

@@ -18,7 +18,7 @@ const registrationSchema = new Schema(
     entryFee: { type: Number, default: 0 },
     status: {
       type: String,
-      enum: ["pending", "approved", "rejected"],
+      enum: ["pending", "approved", "rejected", "waitlist"],
       default: "pending",
     },
     members: [
@@ -37,6 +37,10 @@ const registrationSchema = new Schema(
     stage: { type: Number, default: 1 },
     // where the team says it will land, per map: { Erangel: {x, y}, ... } (0..1 of the map picture)
     drops: { type: Schema.Types.Mixed, default: {} },
+    // referral: uid of the player whose code was used, and whether the reward for it was already given
+    referredBy: { type: String, default: "" },
+    referralRewarded: { type: Boolean, default: false },
+    approvalNotified: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

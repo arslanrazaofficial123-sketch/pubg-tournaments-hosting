@@ -7,7 +7,7 @@ import { getTournaments, createTournament, deleteTournament, updateTournament, f
 import { fetchMatches, createMatch, deleteMatch, updateMatch, sendMatchCredentials } from "@/services/api/matches";
 import { getAdminReviews, updateReviewStatus, deleteReview } from "@/services/api/reviews";
 import type { Review } from "@/types/review";
-import { fetchAllUsers, deleteAccount, verifyAdminPassword, verifyPartnerPassword, changeAdminPassword, changePartnerPassword } from "@/services/api/auth";
+import { fetchAllUsers, deleteAccount, adminLogin, partnerLogin, changeAdminPassword, changePartnerPassword } from "@/services/api/auth";
 import { fetchDatabaseStats, type DatabaseStats, type DatabaseCollectionStats } from "@/services/api/admin";
 import { TournamentModal } from "@/features/tournaments/components/TournamentModal";
 import { AddTournamentModal } from "@/features/tournaments/components/AddTournamentModal";
@@ -17,13 +17,15 @@ import type { UserProfile } from "@/types/auth";
 import { Button, Modal, useAlert } from "@/components/ui";
 import { ApiError } from "@/services/api/client";
 import { cn } from "@/lib/utils";
-import { BellRing, Layers, Medal, Trophy, Users, FileText, LayoutGrid, Calendar, BarChart3, Settings, MessageSquare, LayoutDashboard, Star, Wallet, Database, ShoppingBag, Trash2 } from "lucide-react";
+import { ShieldCheck, BellRing, Layers, Medal, Trophy, Users, FileText, LayoutGrid, Calendar, BarChart3, Settings, MessageSquare, LayoutDashboard, Star, Wallet, Database, ShoppingBag, Trash2 } from "lucide-react";
 import { StageManager } from "@/features/stages/StageManager";
+import { SecurityPanel } from "@/features/security/SecurityPanel";
+import { EventExtrasPanel, SponsorsPanel, ComplaintsPanel, ReferralsPanel, WhatsAppPanel } from "@/features/extras/AdminExtras";
 import { AlertSettings } from "@/features/alerts/AlertSettings";
 import { OverallRankings } from "@/features/stages/OverallRankings";
 import { AdminShopOrdersPanel } from "@/features/shop/components/AdminShopOrdersPanel";
 
-type ActiveTab = "overview" | "tournaments" | "users" | "registrations" | "groups" | "matches" | "settings" | "leaderboards" | "reviews" | "wallet" | "shop-orders" | "deletion-requests" | "showcase" | "stages" | "rankings" | "alerts";
+type ActiveTab = "overview" | "tournaments" | "users" | "registrations" | "groups" | "matches" | "settings" | "leaderboards" | "reviews" | "wallet" | "shop-orders" | "deletion-requests" | "showcase" | "stages" | "rankings" | "alerts" | "security" | "event-extras" | "sponsors" | "complaints" | "referrals";
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return "0 B";
@@ -68,6 +70,8 @@ export default function AdminDashboard() {
   const [partnerPasswordInput, setPartnerPasswordInput] = useState("");
   const [adminAuthError, setAdminAuthError] = useState("");
   const [isVerifyingAdmin, setIsVerifyingAdmin] = useState(false);
+  const [adminCodeInput, setAdminCodeInput] = useState("");
+  const [needsAdminCode, setNeedsAdminCode] = useState(false);
 
   useEffect(() => {
     // Restore admin/partner session on refresh so the panel stays open
@@ -93,23 +97,28 @@ export default function AdminDashboard() {
     setIsVerifyingAdmin(true);
     try {
       if (loginMode === "partner") {
-        const success = await verifyPartnerPassword(partnerPasswordInput);
-        if (success) {
+        const r = await partnerLogin(partnerPasswordInput);
+        if (r.ok) {
           sessionStorage.setItem("admin_authenticated", "true");
           setAdminRole("partner");
           setActiveTab("registrations");
           setIsAdminAuthenticated(true);
+          setPartnerPasswordInput("");
         } else {
-          setAdminAuthError("Incorrect partner password.");
+          setAdminAuthError(r.message || "Incorrect partner password.");
         }
       } else {
-        const success = await verifyAdminPassword(adminPasswordInput);
-        if (success) {
+        const r = await adminLogin(adminPasswordInput, needsAdminCode ? adminCodeInput : undefined);
+        if (r.ok) {
           sessionStorage.setItem("admin_authenticated", "true");
           setAdminRole("admin");
           setIsAdminAuthenticated(true);
+          setAdminPasswordInput("");
+          setAdminCodeInput("");
+          setNeedsAdminCode(false);
         } else {
-          setAdminAuthError("Incorrect admin password.");
+          if (r.needsCode) setNeedsAdminCode(true);
+          setAdminAuthError(r.message || "Incorrect admin password.");
         }
       }
     } catch {
@@ -130,7 +139,7 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
 
   useEffect(() => {
-    if (isAdminAuthenticated && adminRole === "partner" && !["registrations", "groups", "matches", "users"].includes(activeTab)) {
+    if (isAdminAuthenticated && adminRole === "partner" && !["registrations", "groups", "matches", "users", "complaints"].includes(activeTab)) {
       setActiveTab("registrations");
     }
   }, [isAdminAuthenticated, adminRole, activeTab]);
@@ -356,7 +365,7 @@ export default function AdminDashboard() {
       setTournaments(tourns);
     } catch (err) {
       console.error("Failed to update registration status:", err);
-      showAlert("Failed to update registration status. Please try again.", "error");
+      showAlert(err instanceof ApiError && err.status === 409 ? err.message : "Failed to update registration status. Please try again.", err instanceof ApiError && err.status === 409 ? "warning" : "error");
     }
   };
 
@@ -997,6 +1006,25 @@ export default function AdminDashboard() {
               />
             </div>
 
+            {loginMode === "admin" && needsAdminCode && (
+              <div className="space-y-2">
+                <label className="block text-xs font-bold uppercase tracking-wider text-text-primary/75">6-digit code (authenticator app)</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={adminCodeInput}
+                  onChange={(e) => setAdminCodeInput(e.target.value.replace(/\D/g, ""))}
+                  className="w-full bg-bg-primary/80 border border-border rounded-xl px-4 py-3 text-sm text-text-primary focus:outline-none focus:border-accent tracking-[0.4em] font-semibold"
+                  required
+                  disabled={isVerifyingAdmin}
+                  autoFocus
+                />
+              </div>
+            )}
+
             {adminAuthError && (
               <p className="text-xs font-bold text-red-500/90 flex items-center gap-1.5 justify-center">
                 <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -1107,6 +1135,36 @@ export default function AdminDashboard() {
       id: "deletion-requests",
       label: "Deletion Requests",
       icon: <Trash2 className="w-5 h-5 shrink-0" />,
+      partnerAccess: false,
+    },
+    {
+      id: "event-extras",
+      label: "Event Extras",
+      icon: <Trophy className="w-5 h-5 shrink-0" />,
+      partnerAccess: false,
+    },
+    {
+      id: "complaints",
+      label: "Complaints",
+      icon: <MessageSquare className="w-5 h-5 shrink-0" />,
+      partnerAccess: true,
+    },
+    {
+      id: "sponsors",
+      label: "Sponsors",
+      icon: <Star className="w-5 h-5 shrink-0" />,
+      partnerAccess: false,
+    },
+    {
+      id: "referrals",
+      label: "Referrals",
+      icon: <Users className="w-5 h-5 shrink-0" />,
+      partnerAccess: false,
+    },
+    {
+      id: "security",
+      label: "Security",
+      icon: <ShieldCheck className="w-5 h-5 shrink-0" />,
       partnerAccess: false,
     },
     {
@@ -2139,10 +2197,12 @@ export default function AdminDashboard() {
                                       ? "bg-green-500/15 text-green-400 border-green-500/25"
                                       : reg.status === "rejected"
                                         ? "bg-red-500/15 text-red-400 border-red-500/25"
-                                        : "bg-yellow-500/15 text-yellow-400 border-yellow-500/25"
+                                        : reg.status === "waitlist"
+                                          ? "bg-sky-500/15 text-sky-300 border-sky-500/25"
+                                          : "bg-yellow-500/15 text-yellow-400 border-yellow-500/25"
                                   )}
                                 >
-                                  <span className={`h-1.5 w-1.5 rounded-full ${reg.status === "approved" ? "bg-green-400" : reg.status === "rejected" ? "bg-red-400" : "bg-yellow-400"}`} />
+                                  <span className={`h-1.5 w-1.5 rounded-full ${reg.status === "approved" ? "bg-green-400" : reg.status === "rejected" ? "bg-red-400" : reg.status === "waitlist" ? "bg-sky-300" : "bg-yellow-400"}`} />
                                   {reg.status || "pending"}
                                 </span>
                               </td>
@@ -2164,7 +2224,23 @@ export default function AdminDashboard() {
                                       </button>
                                     </>
                                   )}
-                                  {reg.status && reg.status !== "pending" && (
+                                  {reg.status === "waitlist" && (
+                                    <>
+                                      <button
+                                        onClick={() => handleUpdateRegStatus(reg.id, "pending")}
+                                        className="px-2 py-1 rounded bg-sky-500/10 border border-sky-500/30 text-xs font-semibold text-sky-300 hover:bg-sky-500/20 transition-all cursor-pointer"
+                                      >
+                                        Move in
+                                      </button>
+                                      <button
+                                        onClick={() => handleUpdateRegStatus(reg.id, "rejected")}
+                                        className="px-2 py-1 rounded bg-red-500/10 border border-red-500/30 text-xs font-semibold text-red-400 hover:bg-red-500/20 transition-all cursor-pointer"
+                                      >
+                                        Remove
+                                      </button>
+                                    </>
+                                  )}
+                                  {reg.status && reg.status !== "pending" && reg.status !== "waitlist" && (
                                     <button
                                       onClick={() => handleUpdateRegStatus(reg.id, "pending")}
                                       className="px-2 py-1 rounded bg-white/5 border border-border text-xs font-semibold text-text-primary/55 hover:text-text-primary transition-all cursor-pointer"
@@ -2315,8 +2391,21 @@ export default function AdminDashboard() {
               onChanged={async () => { setRegistrations(await fetchAllRegistrations()); }}
               notify={showAlert}
             />
+          ) : activeTab === "security" ? (
+            <SecurityPanel notify={showAlert} onSignedOut={handleLogout} />
+          ) : activeTab === "event-extras" ? (
+            <EventExtrasPanel tournaments={tournaments} notify={showAlert} />
+          ) : activeTab === "sponsors" ? (
+            <SponsorsPanel notify={showAlert} />
+          ) : activeTab === "complaints" ? (
+            <ComplaintsPanel notify={showAlert} />
+          ) : activeTab === "referrals" ? (
+            <ReferralsPanel notify={showAlert} />
           ) : activeTab === "alerts" ? (
-            <AlertSettings notify={showAlert} />
+            <div className="space-y-8">
+              <AlertSettings notify={showAlert} />
+              <div className="mx-auto max-w-3xl"><WhatsAppPanel notify={showAlert} /></div>
+            </div>
           ) : activeTab === "rankings" ? (
             <OverallRankings tournaments={tournaments} registrations={registrations} />
           ) : activeTab === "leaderboards" ? (

@@ -5,6 +5,76 @@ import { uploadImage } from "./storageService.js";
 import { deductEntryFee, refundEntryFee } from "./walletService.js";
 import { lookupPlayerByUid } from "./playerLookupService.js";
 import type { Tournament, TournamentStatus } from "../types/tournament.js";
+import { notifyUser } from "./notificationService.js";
+import { queueWhatsApp } from "../utils/whatsapp.js";
+import { getSetting } from "./securityService.js";
+import { creditPrize } from "./walletService.js";
+import { TournamentExtrasModel } from "../models/TournamentExtras.js";
+import crypto from "crypto";
+
+/** teams that really hold a slot (a rejected or waiting team does not) */
+const HOLDS_SLOT = { $nin: ["rejected", "waitlist"] };
+
+/** first group (A, B, ...) that still has room; `preferred` is tried first. null when the tournament is full. */
+async function pickFreeGroup(t: { id?: string; numGroups: number; teamsPerGroup: number }, tournamentId: string, preferred?: string): Promise<string | null> {
+  const groups = Array.from({ length: t.numGroups }, (_, i) => `Group ${String.fromCharCode(65 + i)}`);
+  const order = preferred ? [preferred, ...groups.filter((g) => g !== preferred)] : groups;
+  for (const g of order) {
+    if (!groups.includes(g)) continue;
+    const n = await RegistrationModel.countDocuments({ tournamentId, group: g, status: HOLDS_SLOT });
+    if (n < t.teamsPerGroup) return g;
+  }
+  return null;
+}
+
+/** a player's referral code (made once, kept on the user) */
+export async function getOrCreateRefCode(uid: string): Promise<string | null> {
+  const u = await UserModel.findOne({ uid });
+  if (!u) return null;
+  if (u.get("refCode")) return String(u.get("refCode"));
+  for (let i = 0; i < 5; i++) {
+    const code = "EPX" + crypto.randomBytes(3).toString("hex").toUpperCase();
+    try { await UserModel.updateOne({ uid }, { $set: { refCode: code } }); return code; } catch { /* duplicate: try another */ }
+  }
+  return null;
+}
+
+async function tellTeam(reg: { teamName?: string | null; whatsapp?: string | null; members?: Array<{ uid?: string | null }> | null }, title: string, body: string) {
+  for (const m of reg.members || []) {
+    if (m?.uid) await notifyUser({ uid: m.uid, title, body, url: "/dashboard" }).catch(() => {});
+  }
+  if (reg.whatsapp) await queueWhatsApp(reg.whatsapp, `*${title}*\n\n${body}\n\n- Epix Esports`, { teamName: reg.teamName || "" }).catch(() => {});
+}
+
+/** moves the longest-waiting team into a freed slot (as "pending" so the admin still checks the payment) */
+export async function promoteNextFromWaitlist(tournamentId: string): Promise<string | null> {
+  const t = await TournamentModel.findOne({ id: tournamentId });
+  if (!t) return null;
+  const next = await RegistrationModel.findOne({ tournamentId, status: "waitlist" }).sort({ createdAt: 1 });
+  if (!next) return null;
+  const group = await pickFreeGroup(t, tournamentId);
+  if (!group) return null;
+  next.set("group", group);
+  next.set("status", "pending");
+  await next.save();
+  await TournamentModel.updateOne({ id: tournamentId }, { $inc: { registeredTeams: 1 } });
+  await tellTeam(next.toObject() as any, "A slot opened for your team!", `A place opened in ${t.title} and your team ${next.get("teamName") || ""} moved off the waiting list into ${group}. The organiser will confirm your registration shortly.`);
+  return String(next.get("id"));
+}
+
+async function giveReferralReward(reg: any) {
+  try {
+    if (!reg.referredBy || reg.referralRewarded) return;
+    const bonus = Number((await getSetting("referral_bonus")) || 0);
+    if (!(bonus > 0)) return;
+    const claimed = await RegistrationModel.updateOne({ id: reg.id, referralRewarded: { $ne: true } }, { $set: { referralRewarded: true } });
+    if (!claimed.modifiedCount) return;
+    await creditPrize(reg.referredBy, { amount: bonus, description: `Referral bonus: ${reg.teamName || "a team"} joined with your code`, tournamentId: reg.tournamentId });
+    await notifyUser({ uid: reg.referredBy, title: "Referral bonus!", body: `Rs ${bonus} was added to your wallet because ${reg.teamName || "a team"} joined with your code.`, url: "/wallet" });
+  } catch (err) {
+    console.error("[referral] reward failed:", err);
+  }
+}
 
 // registrationFee is free text ("Free", "500", "500 PKR") — extract the PKR number.
 function parseFee(fee: string | undefined): number {
@@ -120,6 +190,8 @@ export async function registerPlayerForTournament(
     registrarUid?: string;
     members: Array<{ uid: string; inGameName: string; picture?: string }>;
     group?: string;
+    waitlist?: boolean;
+    referralCode?: string;
   },
 ): Promise<any> {
   const tournament = await TournamentModel.findOne({ id: tournamentId });
@@ -176,28 +248,31 @@ export async function registerPlayerForTournament(
     }
   }
 
-  let assignedGroup = payload.group;
-  if (assignedGroup) {
+  if (payload.group) {
     const validGroups = Array.from({ length: tournament.numGroups }, (_, i) => `Group ${String.fromCharCode(65 + i)}`);
-    if (!validGroups.includes(assignedGroup)) {
+    if (!validGroups.includes(payload.group)) {
       throw new Error("INVALID_GROUP");
     }
+  }
 
-    const groupCount = await RegistrationModel.countDocuments({ tournamentId, group: assignedGroup });
-    if (groupCount >= tournament.teamsPerGroup) {
-      throw new Error("GROUP_FULL");
-    }
+  /* the chosen group if it has room, otherwise the first group that does */
+  let assignedGroup: string | null = null;
+  let waitlisted = false;
+  if (payload.group) {
+    const n = await RegistrationModel.countDocuments({ tournamentId, group: payload.group, status: HOLDS_SLOT });
+    assignedGroup = n < tournament.teamsPerGroup ? payload.group : null;
+    if (!assignedGroup && !payload.waitlist) throw new Error("GROUP_FULL");
   } else {
-    // Count existing registrations to allocate groups sequentially
-    const count = await RegistrationModel.countDocuments({ tournamentId });
-    const groupIndex = Math.floor(count / tournament.teamsPerGroup);
-    
-    if (groupIndex >= tournament.numGroups) {
-      throw new Error("TOURNAMENT_FULL");
-    }
+    assignedGroup = await pickFreeGroup(tournament, tournamentId);
+    if (!assignedGroup && !payload.waitlist) throw new Error("TOURNAMENT_FULL");
+  }
+  if (!assignedGroup) { waitlisted = true; assignedGroup = "Waitlist"; }
 
-    const groupLetter = String.fromCharCode(65 + groupIndex); // 0 -> A, 1 -> B...
-    assignedGroup = `Group ${groupLetter}`;
+  /* referral code of another player (never your own team) */
+  let referredBy = "";
+  if (payload.referralCode) {
+    const ref = await UserModel.findOne({ refCode: String(payload.referralCode).trim().toUpperCase() }).lean();
+    if (ref && !payload.members.some((m) => m.uid.trim() === ref.uid)) referredBy = ref.uid;
   }
 
   let teamLogoUrl: string | undefined;
@@ -267,7 +342,8 @@ export async function registerPlayerForTournament(
     transactionId: payload.transactionId,
     paymentMethod,
     entryFee,
-    status: "pending",
+    status: waitlisted ? "waitlist" : "pending",
+    referredBy,
     members: membersWithPictures.map((m) => ({
       uid: m.uid,
       inGameName: m.inGameName,
@@ -275,10 +351,12 @@ export async function registerPlayerForTournament(
     })),
   });
 
-  await TournamentModel.updateOne(
-    { id: tournamentId },
-    { $inc: { registeredTeams: 1 } },
-  );
+  if (!waitlisted) {
+    await TournamentModel.updateOne(
+      { id: tournamentId },
+      { $inc: { registeredTeams: 1 } },
+    );
+  }
 
   return registration.toObject();
 }
@@ -296,6 +374,15 @@ export async function updateRegistrationStatus(
   if (oldStatus === status) {
     return registration.toObject();
   }
+  const tournamentId = String(registration.get("tournamentId"));
+
+  /* a team on the waiting list can only move in when a slot is free */
+  if (oldStatus === "waitlist" && status !== "rejected") {
+    const t = await TournamentModel.findOne({ id: tournamentId });
+    const group = t ? await pickFreeGroup(t, tournamentId) : null;
+    if (!group) throw new Error("NO_FREE_SLOT");
+    registration.set("group", group);
+  }
 
   // Wallet-paid registrations get their entry fee refunded when rejected.
   if (
@@ -309,7 +396,7 @@ export async function updateRegistrationStatus(
       await refundEntryFee(
         payerUid,
         Number(registration.get("entryFee")),
-        String(registration.get("tournamentId")),
+        tournamentId,
         String(registration.get("id")),
         "Entry fee refund (registration rejected)",
       );
@@ -319,18 +406,24 @@ export async function updateRegistrationStatus(
   registration.set("status", status);
   await registration.save();
 
-  // If status changes to rejected, decrement registeredTeams count
-  if (status === "rejected" && oldStatus !== "rejected") {
-    await TournamentModel.updateOne(
-      { id: registration.get("tournamentId") },
-      { $inc: { registeredTeams: -1 } },
-    );
+  if (status === "rejected" && oldStatus !== "waitlist") {
+    await TournamentModel.updateOne({ id: tournamentId }, { $inc: { registeredTeams: -1 } });
+    await promoteNextFromWaitlist(tournamentId);          // the freed slot goes to the next team waiting
+  } else if (oldStatus === "waitlist" && status !== "rejected") {
+    await TournamentModel.updateOne({ id: tournamentId }, { $inc: { registeredTeams: 1 } });
+  } else if ((status === "approved" || status === "pending") && oldStatus === "rejected") {
+    await TournamentModel.updateOne({ id: tournamentId }, { $inc: { registeredTeams: 1 } });
   }
-  else if ((status === "approved" || status === "pending") && oldStatus === "rejected") {
-    await TournamentModel.updateOne(
-      { id: registration.get("tournamentId") },
-      { $inc: { registeredTeams: 1 } },
-    );
+
+  if (status === "approved") {
+    await giveReferralReward(registration.toObject());
+    /* the "approved" message goes out once, even if the admin flips the status back and forth */
+    const first = await RegistrationModel.updateOne({ id: registrationId, approvalNotified: { $ne: true } }, { $set: { approvalNotified: true } });
+    if (!first.modifiedCount) return registration.toObject();
+    const extras = await TournamentExtrasModel.findOne({ tournamentId }).lean();
+    const t = await TournamentModel.findOne({ id: tournamentId }).lean();
+    const link = extras?.groupLink ? `\n\nJoin the tournament group: ${extras.groupLink}` : "";
+    await tellTeam(registration.toObject() as any, "Registration approved!", `Your team ${registration.get("teamName") || ""} is approved for ${t?.title || "the tournament"}.${link}`);
   }
 
   return registration.toObject();
@@ -343,12 +436,13 @@ export async function deleteRegistrationById(id: string): Promise<boolean> {
   const status = registration.get("status") || "pending";
   await RegistrationModel.deleteOne({ id });
 
-  // Decrement registeredTeams count if it was not rejected
-  if (status !== "rejected") {
+  // Decrement registeredTeams count if it held a slot
+  if (status !== "rejected" && status !== "waitlist") {
     await TournamentModel.updateOne(
       { id: registration.get("tournamentId") },
       { $inc: { registeredTeams: -1 } },
     );
+    await promoteNextFromWaitlist(String(registration.get("tournamentId")));
   }
   return true;
 }

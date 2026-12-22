@@ -24,6 +24,8 @@ import {
   isIntegerOnly,
 } from "../utils/validation.js";
 import { signToken } from "../utils/jwt.js";
+import { audit, clearFails, getEpoch, getTotpSecret, lockRemainingMs, registerFail, LOCK_SECONDS } from "../services/securityService.js";
+import { verifyTotp } from "../utils/totp.js";
 
 
 export const register = asyncHandler(async (req: Request, res: Response) => {
@@ -263,24 +265,64 @@ async function checkPanelPassword(key: "admin_password" | "partner_password", in
   return sameSecret(input, envValue) ? "ok" : "bad";
 }
 
+/** true when the text is the current admin password (used to confirm sensitive steps) */
+export async function bcryptCheckAdmin(input: string): Promise<boolean> {
+  if (!input) return false;
+  return (await checkPanelPassword("admin_password", input, env.adminPassword)) === "ok";
+}
+
 const UNSET_MSG = "The panel password is not set on the server. Set ADMIN_PASSWORD (or PARTNER_PASSWORD) in the hosting settings.";
 
+/** answers 429 and returns true while this address is locked out */
+async function rejectIfLocked(kind: string, req: Request, res: Response): Promise<boolean> {
+  const ms = await lockRemainingMs(kind, req);
+  if (ms <= 0) return false;
+  res.status(429).json({ success: false, message: `Too many wrong attempts in a row. Wait ${Math.ceil(ms / 1000)} seconds and try again.` });
+  return true;
+}
+
+async function wrongPassword(kind: string, req: Request, res: Response) {
+  const r = await registerFail(kind, req);
+  await audit(req, { actor: kind, role: kind, action: "login-failed", status: 401, note: r.locked ? "address locked" : "" });
+  res.status(401).json({
+    success: false,
+    message: r.locked ? `Too many wrong attempts. Wait ${LOCK_SECONDS} seconds and try again.` : (r.left <= 3 ? `Incorrect password. ${r.left} attempt(s) left before a short pause.` : "Incorrect password."),
+  });
+}
+
 export const verifyAdmin = asyncHandler(async (req: Request, res: Response) => {
-  const { password } = req.body;
+  const { password, code } = req.body;
   if (!password || typeof password !== "string") {
     res.status(400).json({ success: false, message: "Password is required" });
     return;
   }
+  if (await rejectIfLocked("admin", req, res)) return;
 
   const result = await checkPanelPassword("admin_password", password, env.adminPassword);
-  if (result === "ok") {
-    const token = signToken({ uid: "admin", role: "admin" });
-    res.json({ success: true, token });
-  } else if (result === "unset") {
+  if (result === "unset") {
     res.status(503).json({ success: false, message: UNSET_MSG });
-  } else {
-    res.status(401).json({ success: false, message: "Incorrect password" });
+    return;
   }
+  if (result !== "ok") { await wrongPassword("admin", req, res); return; }
+
+  const totp = await getTotpSecret();
+  if (totp) {
+    if (!code) {
+      res.status(401).json({ success: false, needsCode: true, message: "Enter the 6-digit code from your authenticator app." });
+      return;
+    }
+    if (!verifyTotp(totp, String(code))) {
+      const r = await registerFail("admin", req);
+      await audit(req, { actor: "admin", role: "admin", action: "login-2fa-failed", status: 401 });
+      res.status(401).json({ success: false, needsCode: true, message: r.locked ? `Too many wrong attempts. Wait ${LOCK_SECONDS} seconds and try again.` : `Wrong code. ${r.left} attempt(s) left.` });
+      return;
+    }
+  }
+
+  await clearFails("admin", req);
+  await audit(req, { actor: "admin", role: "admin", action: "login", status: 200, note: totp ? "with 2FA" : "no 2FA" });
+  const token = signToken({ uid: "admin", role: "admin", ep: await getEpoch() }, 8);
+  res.json({ success: true, token });
 });
 
 export const verifyPartner = asyncHandler(async (req: Request, res: Response) => {
@@ -289,15 +331,18 @@ export const verifyPartner = asyncHandler(async (req: Request, res: Response) =>
     res.status(400).json({ success: false, message: "Password is required" });
     return;
   }
+  if (await rejectIfLocked("partner", req, res)) return;
 
   const result = await checkPanelPassword("partner_password", password, env.partnerPassword);
   if (result === "ok") {
-    const token = signToken({ uid: "partner", role: "partner" });
+    await clearFails("partner", req);
+    await audit(req, { actor: "partner", role: "partner", action: "login", status: 200 });
+    const token = signToken({ uid: "partner", role: "partner", ep: await getEpoch() }, 12);
     res.json({ success: true, token });
   } else if (result === "unset") {
     res.status(503).json({ success: false, message: UNSET_MSG });
   } else {
-    res.status(401).json({ success: false, message: "Incorrect password" });
+    await wrongPassword("partner", req, res);
   }
 });
 
@@ -314,8 +359,10 @@ export const changePartnerPassword = asyncHandler(async (req: Request, res: Resp
     return;
   }
 
+  if (await rejectIfLocked("admin", req, res)) return;
   const check = await checkPanelPassword("partner_password", currentPassword, env.partnerPassword);
   if (check !== "ok") {
+    if (check === "bad") await registerFail("admin", req);
     res.status(400).json({ message: check === "unset" ? UNSET_MSG : "Incorrect current partner password" });
     return;
   }
@@ -327,6 +374,7 @@ export const changePartnerPassword = asyncHandler(async (req: Request, res: Resp
     { upsert: true, new: true }
   );
 
+  await audit(req, { actor: "admin", role: "admin", action: "partner-password-changed", status: 200 });
   res.json({ success: true, message: "Partner password updated successfully" });
 });
 
@@ -343,8 +391,10 @@ export const changeAdminPassword = asyncHandler(async (req: Request, res: Respon
     return;
   }
 
+  if (await rejectIfLocked("admin", req, res)) return;
   const check = await checkPanelPassword("admin_password", currentPassword, env.adminPassword);
   if (check !== "ok") {
+    if (check === "bad") await registerFail("admin", req);
     res.status(400).json({ message: check === "unset" ? UNSET_MSG : "Incorrect current password" });
     return;
   }
@@ -357,6 +407,7 @@ export const changeAdminPassword = asyncHandler(async (req: Request, res: Respon
     { upsert: true, new: true }
   );
 
+  await audit(req, { actor: "admin", role: "admin", action: "admin-password-changed", status: 200 });
   res.json({ success: true, message: "Admin password updated successfully" });
 });
 

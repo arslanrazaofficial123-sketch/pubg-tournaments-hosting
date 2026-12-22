@@ -21,6 +21,9 @@ const matchSchema = new Schema(
     revealAt: { type: String, default: "" },
     // send the room ID and password by itself as soon as revealAt passes
     autoSend: { type: Boolean, default: true },
+    // reminders already sent (so a player is never reminded twice)
+    reminder30SentAt: { type: String, default: "" },
+    reminder10SentAt: { type: String, default: "" },
     // when the credentials actually went out, and how that went (so nothing is sent twice)
     credentialsSentAt: { type: String, default: "" },
     lastSendReport: {

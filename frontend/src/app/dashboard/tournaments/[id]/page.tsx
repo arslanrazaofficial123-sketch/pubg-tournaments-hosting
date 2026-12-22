@@ -7,6 +7,8 @@ import { getSessionUser, isLoggedIn as checkLoggedIn } from "@/lib/auth";
 import { getTournamentById, fetchAllRegistrations, type Registration } from "@/services/api/tournaments";
 import { RoomCredentials } from "@/components/RoomCredentials";
 import { TeamDropPanel } from "@/components/TeamDropPanel";
+import { TournamentExtrasCard } from "@/components/TournamentExtrasCard";
+import { fetchMyExtras, type MyExtras } from "@/services/api/extras";
 import { fetchMatches, type Match } from "@/services/api/matches";
 import type { Tournament } from "@/types/tournament";
 import { cn } from "@/lib/utils";
@@ -120,12 +122,19 @@ export default function TournamentTeamPage() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [registration, setRegistration] = useState<DetailedRegistration | null>(null);
+  const [myExtras, setMyExtras] = useState<MyExtras | null>(null);
   const [matches, setMatches] = useState<Match[]>([]);
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [activeTab, setActiveTab] = useState<"overview" | "matches" | "leaderboard">("overview");
   const [activeDay, setActiveDay] = useState(1);
   const [nextMatch, setNextMatch] = useState<any | null>(null);
   const [allRegistrations, setAllRegistrations] = useState<any[]>([]);
+
+  useEffect(() => {
+    const tid = Array.isArray(params?.id) ? params.id[0] : params?.id;
+    if (!tid) return;
+    fetchMyExtras(String(tid)).then(setMyExtras).catch(() => setMyExtras(null));
+  }, [params?.id]);
 
   useEffect(() => {
     const sessionUser = getSessionUser();
@@ -373,13 +382,18 @@ export default function TournamentTeamPage() {
                     : "hidden opacity-0 translate-y-4"
                 )}
               >
-                {/* Where the team lands on each map */}
+                {registration.status !== "rejected" && (
+                  <TournamentExtrasCard tournamentId={registration.tournamentId} registrationId={registration.id} teamName={registration.teamName || "your team"} extras={myExtras} />
+                )}
+
+                {/* Where the team lands on each map (only the captain can change it) */}
                 {registration.teamName && registration.status !== "rejected" && (
                   <TeamDropPanel
                     registrationId={registration.id}
                     tournamentId={registration.tournamentId}
                     teamName={registration.teamName}
                     teamLogo={registration.teamLogo}
+                    locked={myExtras ? !myExtras.captain : false}
                   />
                 )}
 

@@ -3,6 +3,21 @@
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Pakistani number in any usual spelling -> 92XXXXXXXXXX */
+export function normNumber(n) {
+  let d = String(n || "").replace(/[^0-9]/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.startsWith("0")) d = "92" + d.slice(1);
+  else if (d.length === 10 && d.startsWith("3")) d = "92" + d;
+  return d;
+}
+
+/** the phone linked by QR must be the sender number set in sender.json (no sender.json = any phone) */
+export function senderOk(expected, linked) {
+  const e = normNumber(expected);
+  return !e || e === normNumber(linked);
+}
+
 export function createWorker({ apiUrl, secret, send, isConnected, myNumber = () => "", delay = [1500, 3500], pollMs = 300, fetchImpl = fetch, log = console.log }) {
   let running = false;
   const headers = { "x-wa-secret": secret, "Content-Type": "application/json" };

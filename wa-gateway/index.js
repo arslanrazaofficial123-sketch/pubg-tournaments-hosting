@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { readFileSync, existsSync } from "node:fs";
-import { createWorker } from "./core.js";
+import { createWorker, normNumber, senderOk } from "./core.js";
 
 const require = createRequire(import.meta.url);
 const baileys = require("@whiskeysockets/baileys");
@@ -23,6 +23,13 @@ if (!API_URL || !SECRET) {
   process.exit(1);
 }
 
+// sender.json {"number": "03xx..."}: the only WhatsApp number allowed to send (kept on the PC only, not in git)
+let EXPECTED = "";
+if (existsSync("sender.json")) {
+  try { EXPECTED = normNumber(JSON.parse(readFileSync("sender.json", "utf8")).number || ""); } catch { console.error("sender.json could not be read"); }
+}
+if (EXPECTED) console.log(`Messages will go from +${EXPECTED} only.`);
+
 let sock = null;
 let connected = false;
 let number = "";
@@ -34,7 +41,12 @@ async function connect() {
   sock.ev.on("creds.update", saveCreds);
   sock.ev.on("connection.update", ({ connection, lastDisconnect, qr }) => {
     if (qr) { console.log("\nScan this QR with WhatsApp > Linked devices > Link a device:\n"); qrcode.generate(qr, { small: true }); }
-    if (connection === "open") { connected = true; number = (sock.user?.id || "").split(":")[0]; console.log(`WhatsApp connected as ${number}`); }
+    if (connection === "open") {
+      number = (sock.user?.id || "").split(":")[0];
+      connected = senderOk(EXPECTED, number);
+      if (connected) console.log(`WhatsApp connected as ${number}`);
+      else console.log(`\n*** This phone is +${number}, but messages must go from +${EXPECTED}. ***\nNothing will be sent. Unlink it (WhatsApp > Linked devices), delete the 'auth' folder, start again and scan with the +${EXPECTED} phone.\n`);
+    }
     if (connection === "close") {
       connected = false;
       const code = lastDisconnect?.error?.output?.statusCode;

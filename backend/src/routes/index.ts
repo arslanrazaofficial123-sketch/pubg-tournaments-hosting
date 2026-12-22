@@ -14,6 +14,8 @@ import productionRoutes from "./productionRoutes.js";
 import showcaseRoutes from "./showcaseRoutes.js";
 import waRoutes from "./waRoutes.js";
 import notificationRoutes from "./notificationRoutes.js";
+import publicRoutes from "./publicRoutes.js";
+import extraRoutes from "./extraRoutes.js";
 
 const router = Router();
 
@@ -32,6 +34,8 @@ router.use("/production", productionRoutes);
 router.use("/showcase", showcaseRoutes);
 router.use("/wa", waRoutes);
 router.use("/notifications", notificationRoutes);
+router.use("/public", publicRoutes);
+router.use("/", extraRoutes);
 
 router.get("/health", (_req: Request, res: Response) => {
   res.json({ status: "ok" });
