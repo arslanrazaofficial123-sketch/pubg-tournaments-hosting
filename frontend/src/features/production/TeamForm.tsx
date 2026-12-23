@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import type { OtherTeamDrops, ProductionPlayer, TeamDrops, TeamPayload } from "@/services/api/production";
+import type { LibraryHit, OtherTeamDrops, PublicTeam, ProductionPlayer, TeamDrops, TeamPayload } from "@/services/api/production";
 import { DropMapPicker } from "./DropMaps";
 import { btnPrimary, inputCls, Panel } from "./ProductionShell";
 import { LOGO_OPTS, MAX_PAYLOAD_CHARS, PHOTO_OPTS, prepareImage, shrinkDataUrl } from "./utils";
@@ -28,6 +28,9 @@ export interface TeamFormProps {
   disabled?: boolean;
   /** Loads the drop spots other teams already marked (shown on the maps). Omit to hide that. */
   loadOtherDrops?: () => Promise<OtherTeamDrops[]>;
+  /** Search teams registered earlier (by name or tag) so a returning team can reuse its saved data. */
+  searchLibrary?: (q: string) => Promise<LibraryHit[]>;
+  loadLibraryTeam?: (id: string) => Promise<PublicTeam & { id: string }>;
   /** Should throw an Error with a user-facing message on failure. Return true to reset the form. */
   onSubmit: (payload: TeamPayload) => Promise<boolean | void>;
 }
@@ -40,6 +43,8 @@ export function TeamForm({
   busyLabel = "Uploading...",
   disabled = false,
   loadOtherDrops,
+  searchLibrary,
+  loadLibraryTeam,
   onSubmit,
 }: TeamFormProps) {
   const [teamName, setTeamName] = useState(initial?.teamName ?? "");
@@ -52,6 +57,11 @@ export function TeamForm({
   );
   const [drops, setDrops] = useState<TeamDrops>(initial?.drops ?? {});
   const [others, setOthers] = useState<OtherTeamDrops[]>([]);
+  const [libraryId, setLibraryId] = useState("");
+  const [libQuery, setLibQuery] = useState("");
+  const [libHits, setLibHits] = useState<LibraryHit[]>([]);
+  const [libBusy, setLibBusy] = useState(false);
+  const [libNote, setLibNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState("");
@@ -71,6 +81,52 @@ export function TeamForm({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (!searchLibrary) return;
+    const q = libQuery.trim();
+    if (q.length < 2) {
+      setLibHits([]);
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(() => {
+      searchLibrary(q)
+        .then((hits) => {
+          if (live) setLibHits(hits);
+        })
+        .catch(() => {
+          if (live) setLibHits([]);
+        });
+    }, 350);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [libQuery]);
+
+  const pickLibrary = async (hit: LibraryHit) => {
+    if (!loadLibraryTeam) return;
+    setLibBusy(true);
+    try {
+      const t = await loadLibraryTeam(hit.id);
+      setTeamName(t.teamName);
+      setTeamTag(t.teamTag ?? "");
+      setLogo(t.teamLogo);
+      setLogoLabel("Saved logo");
+      setPlayers(t.players.map((p) => ({ key: rowKey(), uid: p.uid, photo: p.photo, label: "Saved photo" })));
+      setDrops(t.drops ?? {});
+      setLibraryId(t.id);
+      setLibHits([]);
+      setLibQuery("");
+      setLibNote(`Loaded "${t.teamName}" from your earlier registration. Check everything, choose your group if asked, then submit.`);
+      setError("");
+    } catch {
+      setLibNote("Could not load that team. Please try again.");
+    } finally {
+      setLibBusy(false);
+    }
+  };
   const logoRef = useRef<HTMLInputElement>(null);
   const photosRef = useRef<HTMLInputElement>(null);
 
@@ -167,6 +223,7 @@ export function TeamForm({
         teamLogo: sendLogo,
         players: sendPlayers,
         drops,
+        ...(libraryId ? { libraryId } : {}),
         ...(groups.length > 1 ? { group } : {}),
       });
       if (reset) {
@@ -188,6 +245,47 @@ export function TeamForm({
 
   return (
     <form onSubmit={submit} className="space-y-6">
+      {searchLibrary && !initial && (
+        <Panel>
+          <h2 className="text-lg font-semibold text-text-primary">Registered with us before?</h2>
+          <p className="mt-1 text-sm text-text-primary/50">
+            Type your team name or tag. Pick your team to fill in your saved logo, players and drop spots, then submit again.
+          </p>
+          <input
+            type="text"
+            value={libQuery}
+            disabled={locked || libBusy}
+            onChange={(e) => setLibQuery(e.target.value)}
+            placeholder="Search by team name or tag"
+            className={`${inputCls} mt-3`}
+          />
+          {libHits.length > 0 && (
+            <ul className="mt-3 space-y-2">
+              {libHits.map((h) => (
+                <li key={h.id}>
+                  <button
+                    type="button"
+                    disabled={locked || libBusy}
+                    onClick={() => pickLibrary(h)}
+                    className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border bg-bg-primary p-3 text-left transition-colors hover:border-accent/60"
+                  >
+                    <Image src={h.teamLogo} alt="" width={40} height={40} unoptimized className="h-10 w-10 shrink-0 rounded-lg object-contain" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold text-text-primary">{h.teamName}</span>
+                      <span className="block text-xs text-text-primary/50">
+                        {h.teamTag ? `${h.teamTag} · ` : ""}
+                        {h.playerCount} player{h.playerCount === 1 ? "" : "s"}
+                      </span>
+                    </span>
+                    <span className="text-xs font-semibold text-accent">Use →</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {libNote && <p className="mt-3 text-sm text-accent">{libNote}</p>}
+        </Panel>
+      )}
       <Panel>
         <div className="mb-5 flex items-center gap-3">
           <span className="font-mono text-xs text-accent">01</span>

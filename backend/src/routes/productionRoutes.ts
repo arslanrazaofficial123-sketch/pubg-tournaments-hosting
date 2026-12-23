@@ -8,6 +8,8 @@ import {
   exportProductionTeam,
   getProductionTournament,
   getPublicDrops,
+  getPublicLibraryTeam,
+  searchPublicLibrary,
   getPublicTeam,
   getPublicTournament,
   listProductionTeams,
@@ -29,6 +31,8 @@ router.post("/login", productionLogin);
 // Public share-link upload (no account). Must be registered before requireProduction.
 router.get("/public/:slug", getPublicTournament);
 router.get("/public/:slug/drops", getPublicDrops);
+router.get("/public/:slug/library", searchPublicLibrary);
+router.get("/public/:slug/library/:teamId", getPublicLibraryTeam);
 router.post("/public/:slug/teams", submitPublicTeam);
 router.get("/public/:slug/teams/:token", getPublicTeam);
 router.put("/public/:slug/teams/:token", updatePublicTeam);

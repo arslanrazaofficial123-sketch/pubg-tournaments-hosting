@@ -67,6 +67,8 @@ export interface TeamPayload {
   players: ProductionPlayer[];
   group?: string;
   drops?: TeamDrops;
+  /** id of an earlier team whose saved pictures are being reused */
+  libraryId?: string;
 }
 
 export function productionToken(): string | null {
@@ -212,7 +214,7 @@ export async function listProductionTeams(tournamentId: string): Promise<Product
 
 export async function updateProductionTeam(
   teamId: string,
-  patch: { group?: string; teamTag?: string },
+  patch: { group?: string; teamTag?: string } | TeamPayload,
 ): Promise<ProductionTeam> {
   return productionFetch<ProductionTeam>(`/production/teams/${encodeURIComponent(teamId)}`, {
     method: "PATCH",
@@ -319,4 +321,21 @@ export async function updatePublicTeam(
 /** Every team of the tournament that has marked a drop spot. */
 export async function getPublicDrops(slug: string): Promise<OtherTeamDrops[]> {
   return publicFetch<OtherTeamDrops[]>(`/production/public/${encodeURIComponent(slug)}/drops`);
+}
+
+export interface LibraryHit {
+  id: string;
+  teamName: string;
+  teamTag: string;
+  teamLogo: string;
+  playerCount: number;
+}
+
+/** Teams registered earlier (even in deleted tournaments) matching a name or tag. */
+export async function searchTeamLibrary(slug: string, q: string): Promise<LibraryHit[]> {
+  return publicFetch<LibraryHit[]>(`/production/public/${encodeURIComponent(slug)}/library?q=${encodeURIComponent(q)}`);
+}
+
+export async function getLibraryTeam(slug: string, id: string): Promise<PublicTeam & { id: string }> {
+  return publicFetch(`/production/public/${encodeURIComponent(slug)}/library/${encodeURIComponent(id)}`);
 }

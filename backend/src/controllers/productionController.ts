@@ -283,13 +283,21 @@ async function storeTeamMedia(
   return { teamLogo: logo.url, logoBytes: logo.bytes, players };
 }
 
-/** Deletes images that the old version of a team had but the new one no longer uses. */
+/** Deletes images that the old version of a team had but the new one no longer uses (never an image another team still uses). */
 async function cleanupReplacedMedia(oldTeam: TeamDoc, newTeam: { teamLogo: string; players: PlayerDoc[] }) {
   const still = new Set([newTeam.teamLogo, ...newTeam.players.map((p) => p.photo)]);
   const gone = [oldTeam.teamLogo, ...(oldTeam.players || []).map((p) => p.photo)].filter(
     (u) => u && !still.has(u),
   );
-  await Promise.all(gone.map((u) => deleteImageByUrl(u)));
+  await Promise.all(
+    gone.map(async (u) => {
+      const shared = await ProductionTeamModel.exists({
+        id: { $ne: oldTeam.id },
+        $or: [{ teamLogo: u }, { "players.photo": u }],
+      });
+      if (!shared) await deleteImageByUrl(u);
+    }),
+  );
 }
 
 function csvField(value: string): string {
@@ -476,6 +484,27 @@ export const updateProductionTeam = asyncHandler(async (req: Request, res: Respo
     res.status(400).json({ message: "Team tag is too long (max 12 characters)" });
     return;
   }
+  /* full edit from the organizer: name, tag, logo, players, drop spots */
+  if (typeof req.body.teamName === "string") {
+    const input = validateTeamInput(req.body, team);
+    if ("error" in input) {
+      res.status(400).json({ message: input.error });
+      return;
+    }
+    if (await findDuplicateName(team.tournamentId, input.teamName, team.id)) {
+      res.status(409).json({ message: `Another team is already called "${input.teamName}"` });
+      return;
+    }
+    const media = await storeTeamMedia(input, team);
+    const updated = (await ProductionTeamModel.findOneAndUpdate(
+      { id: team.id },
+      { $set: { teamName: input.teamName, teamTag: input.teamTag, group: grp.group, ...(input.drops ? { drops: input.drops } : {}), ...media } },
+      { new: true },
+    ).lean()) as TeamDoc | null;
+    await cleanupReplacedMedia(team, media);
+    res.json(serializeTeam((updated || team) as TeamDoc));
+    return;
+  }
   const set: Record<string, string> = {};
   if (req.body.group !== undefined && grp.group !== (team.group || "")) set.group = grp.group;
   if (tagIn != null && tagIn !== (team.teamTag || "")) set.teamTag = tagIn;
@@ -626,13 +655,11 @@ export const deleteProductionTournament = asyncHandler(async (req: Request, res:
     res.status(404).json({ message: "Tournament not found" });
     return;
   }
-  const teams = (await ProductionTeamModel.find({ tournamentId: id }).lean()) as TeamDoc[];
-  await ProductionTeamModel.deleteMany({ tournamentId: id });
-  await Promise.all(
-    teams.map((team) => cleanupReplacedMedia(team, { teamLogo: "", players: [] })),
-  );
+  // Teams (and their pictures) are kept in the database on purpose: they stay searchable
+  // from future upload links so a returning team can pick itself instead of re-uploading.
+  const keptTeams = await ProductionTeamModel.countDocuments({ tournamentId: id });
   await ProductionTournamentModel.deleteOne({ id });
-  res.json({ success: true, deletedTeams: teams.length });
+  res.json({ success: true, deletedTeams: 0, keptTeams });
 });
 
 // ───────────────────────── public (share link, no account) ─────────────────────────
@@ -684,7 +711,12 @@ export const submitPublicTeam = asyncHandler(async (req: Request, res: Response)
     res.status(403).json({ message: "Uploads are closed for this tournament" });
     return;
   }
-  const input = validateTeamInput(req.body);
+  // a returning team may reuse the pictures it uploaded for an earlier tournament
+  let libTeam: TeamDoc | undefined;
+  if (typeof req.body.libraryId === "string" && /^pt-[a-f0-9]{12}$/.test(req.body.libraryId)) {
+    libTeam = ((await ProductionTeamModel.findOne({ id: req.body.libraryId }).lean()) as TeamDoc | null) || undefined;
+  }
+  const input = validateTeamInput(req.body, libTeam);
   if ("error" in input) {
     res.status(400).json({ message: input.error });
     return;
@@ -701,7 +733,7 @@ export const submitPublicTeam = asyncHandler(async (req: Request, res: Response)
     return;
   }
 
-  const media = await storeTeamMedia(input);
+  const media = await storeTeamMedia(input, libTeam);
   const editToken = newEditToken();
   await ProductionTeamModel.create({
     id: `pt-${crypto.randomBytes(6).toString("hex")}`,
@@ -740,6 +772,55 @@ export const getPublicDrops = asyncHandler(async (req: Request, res: Response) =
       }))
       .filter((team) => Object.keys(team.drops).length > 0),
   );
+});
+
+/** Teams from earlier tournaments (any, including deleted ones) that match a name or tag. */
+export const searchPublicLibrary = asyncHandler(async (req: Request, res: Response) => {
+  const t = await findBySlug(String(req.params.slug));
+  if (!t) {
+    res.status(404).json({ message: "This upload link is not valid" });
+    return;
+  }
+  const q = String(req.query.q || "").replace(/\s+/g, " ").trim().slice(0, 40);
+  if (q.length < 2) {
+    res.json([]);
+    return;
+  }
+  const rx = { $regex: escapeRegex(q), $options: "i" };
+  const found = (await ProductionTeamModel.find(
+    { tournamentId: { $ne: t.id }, $or: [{ teamName: rx }, { teamTag: rx }] },
+    { id: 1, teamName: 1, teamTag: 1, teamLogo: 1, players: 1, updatedAt: 1 },
+  )
+    .sort({ updatedAt: -1 })
+    .limit(60)
+    .lean()) as TeamDoc[];
+  const seen = new Set<string>();
+  const out: Array<{ id: string; teamName: string; teamTag: string; teamLogo: string; playerCount: number }> = [];
+  for (const team of found) {
+    const key = `${team.teamName.trim().toLowerCase()}|${(team.teamTag || "").trim().toLowerCase()}`;
+    if (seen.has(key)) continue; // newest version of each team only
+    seen.add(key);
+    out.push({
+      id: team.id,
+      teamName: team.teamName,
+      teamTag: team.teamTag || "",
+      teamLogo: team.teamLogo,
+      playerCount: (team.players || []).length,
+    });
+    if (out.length >= 8) break;
+  }
+  res.json(out);
+});
+
+export const getPublicLibraryTeam = asyncHandler(async (req: Request, res: Response) => {
+  const t = await findBySlug(String(req.params.slug));
+  const id = String(req.params.teamId);
+  const team = t && /^pt-[a-f0-9]{12}$/.test(id) ? ((await ProductionTeamModel.findOne({ id }).lean()) as TeamDoc | null) : null;
+  if (!t || !team) {
+    res.status(404).json({ message: "Team not found" });
+    return;
+  }
+  res.json({ id: team.id, ...publicTeam(team), group: "" });
 });
 
 async function findTeamByToken(t: TournamentDoc, token: string): Promise<TeamDoc | null> {

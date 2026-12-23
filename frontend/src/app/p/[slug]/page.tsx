@@ -5,8 +5,10 @@ import { useParams } from "next/navigation";
 import { ApiError } from "@/services/api";
 import {
   getPublicDrops,
+  getLibraryTeam,
   getPublicTeam,
   getPublicTournament,
+  searchTeamLibrary,
   submitPublicTeam,
   updatePublicTeam,
   type PublicTeam,
@@ -225,6 +227,8 @@ export default function PublicUploadPage() {
           maxPlayers={tournament.maxPlayers}
           groups={tournament.groups}
           loadOtherDrops={() => getPublicDrops(slug)}
+          searchLibrary={(q) => searchTeamLibrary(slug, q)}
+          loadLibraryTeam={(id) => getLibraryTeam(slug, id)}
           submitLabel="Submit team →"
           busyLabel="Uploading... please keep this page open"
           onSubmit={async (payload) => {

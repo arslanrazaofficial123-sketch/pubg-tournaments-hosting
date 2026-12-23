@@ -481,6 +481,12 @@ export default function ProductionTournamentPage() {
                 </div>
 
                 <div className="mt-4 flex flex-wrap gap-4">
+                  <Link
+                    href={`/production/edit-team?id=${encodeURIComponent(tournament.id)}&team=${encodeURIComponent(team.id)}`}
+                    className={linkCls}
+                  >
+                    Edit team ✎
+                  </Link>
                   <button type="button" className={linkCls} onClick={() => downloadImage(team.teamLogo, team.teamName)}>
                     Download logo
                   </button>
