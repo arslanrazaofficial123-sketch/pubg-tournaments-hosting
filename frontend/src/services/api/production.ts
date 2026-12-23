@@ -33,6 +33,7 @@ export interface ProductionTeam {
   tournamentId: string;
   teamName: string;
   teamTag?: string;
+  whatsapp?: string;
   teamLogo: string;
   group?: string;
   players: ProductionPlayer[];
@@ -63,6 +64,7 @@ export interface ProductionTournament {
 export interface TeamPayload {
   teamName: string;
   teamTag?: string;
+  whatsapp: string;
   teamLogo: string;
   players: ProductionPlayer[];
   group?: string;
@@ -270,6 +272,7 @@ export interface PublicTournament {
 export interface PublicTeam {
   teamName: string;
   teamTag?: string;
+  whatsapp?: string;
   teamLogo: string;
   group?: string;
   players: ProductionPlayer[];

@@ -474,6 +474,9 @@ export default function ProductionTournamentPage() {
                         {team.source === "link" ? "Uploaded via link" : "Added by organizer"}
                       </span>
                     </div>
+                    {team.whatsapp && (
+                      <p className="mt-1 font-mono text-xs text-text-primary/60">WhatsApp: {team.whatsapp}</p>
+                    )}
                     <p className="mt-1 text-sm text-text-primary/50">
                       {plural(team.players.length, "UID")} · {plural(team.players.length, "photo")} · {formatBytes(team.bytes)}
                     </p>

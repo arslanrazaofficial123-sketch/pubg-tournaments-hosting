@@ -19,7 +19,7 @@ function rowKey(): string {
 }
 
 export interface TeamFormProps {
-  initial?: { teamName: string; teamTag?: string; teamLogo: string; players: ProductionPlayer[]; group?: string; drops?: TeamDrops };
+  initial?: { teamName: string; teamTag?: string; whatsapp?: string; teamLogo: string; players: ProductionPlayer[]; group?: string; drops?: TeamDrops };
   /** Group letters to pick from. Empty/undefined = the tournament has no groups (no picker is shown). */
   groups?: string[];
   maxPlayers?: number;
@@ -49,6 +49,7 @@ export function TeamForm({
 }: TeamFormProps) {
   const [teamName, setTeamName] = useState(initial?.teamName ?? "");
   const [teamTag, setTeamTag] = useState(initial?.teamTag ?? "");
+  const [whatsapp, setWhatsapp] = useState(initial?.whatsapp ?? "");
   const [group, setGroup] = useState(initial?.group && groups.includes(initial.group) ? initial.group : "");
   const [logo, setLogo] = useState(initial?.teamLogo ?? "");
   const [logoLabel, setLogoLabel] = useState(initial?.teamLogo ? "Current logo" : "");
@@ -112,6 +113,7 @@ export function TeamForm({
       const t = await loadLibraryTeam(hit.id);
       setTeamName(t.teamName);
       setTeamTag(t.teamTag ?? "");
+      setWhatsapp(""); // the saved number is private: the team types it again
       setLogo(t.teamLogo);
       setLogoLabel("Saved logo");
       setPlayers(t.players.map((p) => ({ key: rowKey(), uid: p.uid, photo: p.photo, label: "Saved photo" })));
@@ -187,6 +189,7 @@ export function TeamForm({
     if (!logo) return setError("Team logo is required.");
     if (!teamName.trim()) return setError("Team name is required.");
     if (!teamTag.trim()) return setError("Team tag is required (your clan tag, e.g. DKx).");
+    if (!/^\+?\d{10,15}$/.test(whatsapp.replace(/[\s\-()]/g, ""))) return setError("WhatsApp number is required (10-15 digits, e.g. 03001234567).");
     if (groups.length > 1 && !group) return setError("Choose which group your team is in.");
     const uids = new Set<string>();
     for (const p of players) {
@@ -220,6 +223,7 @@ export function TeamForm({
       const reset = await onSubmit({
         teamName: teamName.trim(),
         teamTag: teamTag.trim(),
+        whatsapp: whatsapp.trim(),
         teamLogo: sendLogo,
         players: sendPlayers,
         drops,
@@ -229,6 +233,7 @@ export function TeamForm({
       if (reset) {
         setTeamName("");
         setTeamTag("");
+        setWhatsapp("");
         setLogo("");
         setLogoLabel("");
         setPlayers([]);
@@ -341,6 +346,19 @@ export function TeamForm({
               disabled={locked}
               onChange={(e) => setTeamTag(e.target.value)}
               placeholder="e.g. FLC — your clan tag, exactly as in game"
+              className={inputCls}
+            />
+            <label className="block text-sm font-medium text-text-primary/80">
+              WhatsApp number <span className="text-accent">*</span>
+            </label>
+            <input
+              type="tel"
+              inputMode="tel"
+              value={whatsapp}
+              maxLength={20}
+              disabled={locked}
+              onChange={(e) => setWhatsapp(e.target.value.replace(/[^\d+\s\-()]/g, ""))}
+              placeholder="e.g. 03001234567 — team contact, used for room ID/password"
               className={inputCls}
             />
             {groups.length > 1 && (

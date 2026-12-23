@@ -48,6 +48,7 @@ interface TeamDoc {
   tournamentId: string;
   teamName: string;
   teamTag?: string;
+  whatsapp?: string;
   teamLogo: string;
   logoBytes?: number;
   group?: string;
@@ -138,6 +139,7 @@ function serializeTeam(team: TeamDoc) {
     tournamentId: team.tournamentId,
     teamName: team.teamName,
     teamTag: team.teamTag || "",
+    whatsapp: team.whatsapp || "",
     teamLogo: team.teamLogo,
     group: team.group || "",
     players: (team.players || []).map((p) => ({ uid: p.uid, photo: p.photo })),
@@ -195,13 +197,20 @@ type ParsedPlayer = { uid: string; photo: string };
 function validateTeamInput(
   body: Record<string, unknown>,
   existing?: TeamDoc,
-): { error: string } | { teamName: string; teamTag: string; teamLogo: string; players: ParsedPlayer[]; drops?: DropMap } {
+): { error: string } | { teamName: string; teamTag: string; whatsapp: string; teamLogo: string; players: ParsedPlayer[]; drops?: DropMap } {
   const { teamName, teamLogo, players } = body;
   /* clan tag: kept as typed (case and symbols matter, e.g. "DKx E"), spaces at the ends trimmed */
   const teamTag = typeof body.teamTag === "string" ? body.teamTag.replace(/\s+/g, " ").trim() : "";
   if (teamTag.length > 12) {
     return { error: "Team tag is too long (max 12 characters)" };
   }
+
+  /* WhatsApp number: required; spaces/dashes/brackets are ignored, 10-15 digits, optional leading + */
+  const waRaw = typeof body.whatsapp === "string" ? body.whatsapp.replace(/[\s\-()]/g, "") : "";
+  if (!/^\+?\d{10,15}$/.test(waRaw)) {
+    return { error: "A valid WhatsApp number is required (10-15 digits, e.g. 03001234567)" };
+  }
+  const whatsapp = waRaw;
 
   if (!teamName || typeof teamName !== "string" || !teamName.trim()) {
     return { error: "Team name is required" };
@@ -241,7 +250,7 @@ function validateTeamInput(
   }
   /* drop spots: only when the request carries them (an edit without them keeps the saved ones) */
   const drops = body.drops === undefined ? undefined : cleanDrops(body.drops);
-  return { teamName: teamName.trim(), teamTag, teamLogo: teamLogo as string, players: parsed, ...(drops ? { drops } : {}) };
+  return { teamName: teamName.trim(), teamTag, whatsapp, teamLogo: teamLogo as string, players: parsed, ...(drops ? { drops } : {}) };
 }
 
 async function findDuplicateName(tournamentId: string, teamName: string, exceptId?: string) {
@@ -431,6 +440,7 @@ export const createProductionTeam = asyncHandler(async (req: Request, res: Respo
     tournamentId,
     teamName: input.teamName,
     teamTag: input.teamTag,
+    whatsapp: input.whatsapp,
     group: grp.group,
     drops: input.drops || {},
     source: "organizer",
@@ -503,7 +513,7 @@ export const updateProductionTeam = asyncHandler(async (req: Request, res: Respo
     const media = await storeTeamMedia(input, team);
     const updated = (await ProductionTeamModel.findOneAndUpdate(
       { id: team.id },
-      { $set: { teamName: input.teamName, teamTag: input.teamTag, group: grp.group, ...(input.drops ? { drops: input.drops } : {}), ...media } },
+      { $set: { teamName: input.teamName, teamTag: input.teamTag, whatsapp: input.whatsapp, group: grp.group, ...(input.drops ? { drops: input.drops } : {}), ...media } },
       { new: true },
     ).lean()) as TeamDoc | null;
     await cleanupReplacedMedia(team, media);
@@ -689,6 +699,7 @@ function publicTeam(team: TeamDoc) {
   return {
     teamName: team.teamName,
     teamTag: team.teamTag || "",
+    whatsapp: team.whatsapp || "",
     teamLogo: team.teamLogo,
     group: team.group || "",
     players: (team.players || []).map((p) => ({ uid: p.uid, photo: p.photo })),
@@ -745,6 +756,7 @@ export const submitPublicTeam = asyncHandler(async (req: Request, res: Response)
     tournamentId: t.id,
     teamName: input.teamName,
     teamTag: input.teamTag,
+    whatsapp: input.whatsapp,
     group: grp.group,
     drops: input.drops || {},
     source: "link",
@@ -825,7 +837,7 @@ export const getPublicLibraryTeam = asyncHandler(async (req: Request, res: Respo
     res.status(404).json({ message: "Team not found" });
     return;
   }
-  res.json({ id: team.id, ...publicTeam(team), group: "" });
+  res.json({ id: team.id, ...publicTeam(team), whatsapp: "", group: "" });
 });
 
 async function findTeamByToken(t: TournamentDoc, token: string): Promise<TeamDoc | null> {
@@ -875,7 +887,7 @@ export const updatePublicTeam = asyncHandler(async (req: Request, res: Response)
   const media = await storeTeamMedia(input, team);
   const updated = (await ProductionTeamModel.findOneAndUpdate(
     { id: team.id },
-    { $set: { teamName: input.teamName, teamTag: input.teamTag, group: grp.group, ...(input.drops ? { drops: input.drops } : {}), ...media } },
+    { $set: { teamName: input.teamName, teamTag: input.teamTag, whatsapp: input.whatsapp, group: grp.group, ...(input.drops ? { drops: input.drops } : {}), ...media } },
     { new: true },
   ).lean()) as TeamDoc | null;
   await cleanupReplacedMedia(team, media);
