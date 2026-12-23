@@ -400,7 +400,12 @@ export const createProductionTeam = asyncHandler(async (req: Request, res: Respo
     res.status(400).json({ message: "Tournament is required" });
     return;
   }
-  const input = validateTeamInput(req.body);
+  // reuse the pictures of an earlier team picked from the library
+  let libTeam: TeamDoc | undefined;
+  if (typeof req.body.libraryId === "string" && /^pt-[a-f0-9]{12}$/.test(req.body.libraryId)) {
+    libTeam = ((await ProductionTeamModel.findOne({ id: req.body.libraryId }).lean()) as TeamDoc | null) || undefined;
+  }
+  const input = validateTeamInput(req.body, libTeam);
   if ("error" in input) {
     res.status(400).json({ message: input.error });
     return;
@@ -420,7 +425,7 @@ export const createProductionTeam = asyncHandler(async (req: Request, res: Respo
     return;
   }
 
-  const media = await storeTeamMedia(input);
+  const media = await storeTeamMedia(input, libTeam);
   const team = await ProductionTeamModel.create({
     id: `pt-${crypto.randomBytes(6).toString("hex")}`,
     tournamentId,

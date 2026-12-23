@@ -5,8 +5,10 @@ import Link from "next/link";
 import { ApiError } from "@/services/api";
 import {
   createProductionTeam,
+  getLibraryTeam,
   getProductionTournament,
   listProductionTeams,
+  searchTeamLibrary,
   type ProductionTournament,
 } from "@/services/api/production";
 import {
@@ -82,6 +84,8 @@ export default function ProductionAddTeamPage() {
                 .filter((t) => t.drops && Object.keys(t.drops).length > 0)
                 .map((t) => ({ teamName: t.teamName, teamTag: t.teamTag, teamLogo: t.teamLogo, group: t.group, drops: t.drops ?? {} }))
             }
+            searchLibrary={tournament.slug ? (q) => searchTeamLibrary(tournament.slug as string, q) : undefined}
+            loadLibraryTeam={tournament.slug ? (tid) => getLibraryTeam(tournament.slug as string, tid) : undefined}
             submitLabel="Save team to tournament →"
             busyLabel="Uploading images..."
             onSubmit={async (payload) => {
